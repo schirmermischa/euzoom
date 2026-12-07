@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EuZoom demo: Euclid TILE101831023</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #12161c; color: #d8e0ea; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 28px 0 8px; }
+  p, li { color: #aebbc9; } code { background: #1e2630; padding: 1px 5px; border-radius: 3px; color: #d8e0ea; }
+</style>
+</head>
+<body>
+<main>
+  <h1>EuZoom demo</h1>
+  <p>Euclid MER tile 101831023: 10200 &times; 10200 px (104 MP), 0.1&Prime;/px, centred at RA 271.1893&deg;, Dec +64.75&deg;.
+     Drag to pan; the mouse wheel steps through fixed magnifications (from 1:8 to 8:1, plus fit-to-window); pinch zooms freely;
+     double-click zooms in one step. Keys: <code>+</code> <code>&minus;</code> <code>0</code> and the arrow keys.</p>
+
+  <div data-euzoom data-info="101831023" data-src="tiles/101831023/" data-height="70vh" data-catalogs="simbad,ned" id="viewer"></div>
+
+  <h2>What to try</h2>
+  <ul>
+    <li>Move the cursor: sexagesimal and decimal RA/Dec and pixel x,y appear in the bar at the bottom, with zoom factor, arcsec per display pixel and field of view on the second line. Click the bar to copy the decimal coordinates.</li>
+    <li>Tick <b>SIMBAD</b> / <b>NED</b> (top right) to overlay catalog objects; this queries the live CDS / IPAC servers, so you need internet access. Click a marker for a popup with a link to the object's page.</li>
+    <li>Fullscreen button: a small navigator fades in at the lower right when the mouse moves. Click or drag in it to pan (<code>data-navigator="always"</code> keeps it in the page, <code>"off"</code> disables it).</li>
+  </ul>
+
+  <h2>Using your own image</h2>
+  <p><code>euzoom tile your.tif tiles/mine</code>, then set <code>data-src="tiles/mine/"</code> and <code>data-info="mine"</code>, and load <code>tiles/mine/info.js</code> before the viewer script.
+     <code>info.js</code> is only needed to open the page by double-click: browsers block <code>fetch()</code> on <code>file://</code> pages. Served over http, <code>data-src</code> alone is enough.</p>
+</main>
+
+<script src="tiles/101831023/info.js"></script>
+<!-- in a checkout the viewer is used straight from the package source; no copy to keep in sync -->
+<script src="../../src/euzoom/static/euzoom.js"></script>
+</body>
+</html>

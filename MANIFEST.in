@@ -1,0 +1,4 @@
+include LICENSE README.md CHANGELOG.md
+recursive-include src/euzoom/static *
+prune examples
+prune wordpress

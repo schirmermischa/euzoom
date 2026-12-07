@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+*~
+*.tif
+*.zip
+# generated copy of the viewer, see scripts/build_wp.sh
+wordpress/euzoom/assets/euzoom.js

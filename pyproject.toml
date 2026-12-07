@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "euzoom"
+dynamic = ["version"]
+description = "Zoomable viewer for gigapixel astronomical images: tiler, JS viewer with WCS and SIMBAD/NED overlays, WordPress plugin"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Mischa Schirmer" }]
+keywords = ["astronomy", "image viewer", "gigapixel", "WCS", "SIMBAD", "NED", "TIFF", "Euclid"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Astronomy",
+  "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = ["numpy", "tifffile", "pillow"]
+
+[project.optional-dependencies]
+compressed = ["zarr", "imagecodecs"]
+test = ["pytest", "astropy", "playwright"]
+
+[project.urls]
+Homepage = "https://github.com/schirmermischa/euzoom"
+Issues = "https://github.com/schirmermischa/euzoom/issues"
+
+[project.scripts]
+euzoom = "euzoom.cli:main"
+euzoom-tiler = "euzoom.cli:tile_main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+euzoom = ["static/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "euzoom.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["e2e: needs node/playwright (browser tests)"]

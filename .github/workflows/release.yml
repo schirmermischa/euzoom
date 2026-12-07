@@ -1,0 +1,20 @@
+name: Release
+# Tag vX.Y.Z -> PyPI (trusted publishing, configure the project on pypi.org first) + GitHub release with the WordPress zip
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions: { id-token: write, contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install build
+      - run: python -m build && ./scripts/build_wp.sh
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with: { packages-dir: dist/ , skip-existing: true }
+      - uses: softprops/action-gh-release@v2
+        with: { files: "dist/euzoom-wp.zip" }
