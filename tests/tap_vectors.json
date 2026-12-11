@@ -1,0 +1,248 @@
+[
+{
+"service": "simbad",
+"query": "SELECT TOP 1001 main_id, ra, dec, otype, galdim_majaxis, oid FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1 AND ra IS NOT NULL AND dec IS NOT NULL",
+"ok": true,
+"why": ""
+},
+{
+"service": "simbad",
+"query": "SELECT otype, label, description FROM otypedef",
+"ok": true,
+"why": ""
+},
+{
+"service": "simbad",
+"query": "SELECT id FROM ident WHERE oidref = 12345",
+"ok": true,
+"why": ""
+},
+{
+"service": "ned",
+"query": "SELECT prefname, ra, dec, z, pretype, zflag, n_crosref FROM objdir WHERE CONTAINS(POINT('J2000', ra, dec), CIRCLE('J2000', 10.1, -5.0, 0.1)) = 1 ORDER BY n_crosref DESC",
+"ok": true,
+"why": ""
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 2000 column_name FROM TAP_SCHEMA.columns WHERE table_name = 'dr1.mer_catalogue_wide_survey'",
+"ok": true,
+"why": ""
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 30 table_name FROM TAP_SCHEMA.tables WHERE table_name LIKE '%mer%catalogue%'",
+"ok": true,
+"why": ""
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 1000001 source_id AS object_id, ra AS right_ascension FROM dr1.mer_catalogue_wide_survey WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.1, -5.0, 0.0016)) ORDER BY flux_detection_total DESC",
+"ok": true,
+"why": "what the viewer sends for an uncapped service (max 1000000, plus one)"
+},
+{
+"service": "simbad",
+"query": "SELECT TOP 1000001 main_id, ra, dec FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.1, -5.0, 0.1)) = 1",
+"ok": true,
+"why": "same for SIMBAD"
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 1000002 object_id FROM dr1.mer_catalogue_wide_survey WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.1, -5.0, 0.1))",
+"ok": false,
+"why": "TOP too large"
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 5001 object_id AS object_id, right_ascension AS right_ascension, declination AS declination FROM dr1.mer_catalogue_wide_survey WHERE 1=CONTAINS(POINT('ICRS', right_ascension, declination), CIRCLE('ICRS', 10.1, -5.0, 0.2)) ORDER BY flux_detection_total DESC",
+"ok": true,
+"why": ""
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 1000000 p.object_id AS object_id, p.phz_mode_1 AS phz_mode_1 FROM dr1.phz_photo_z_deep_mode AS p JOIN dr1.mer_catalogue_wide_mode AS m ON p.object_id = m.object_id WHERE 1=CONTAINS(POINT('ICRS', m.right_ascension, m.declination), CIRCLE('ICRS', 10.1, -5.0, 0.2))",
+"ok": true,
+"why": ""
+},
+{
+"service": "simbad",
+"query": "select top 5 main_id from basic where contains(point('ICRS', ra, dec), circle('ICRS', 1, 2, 0.5)) = 1",
+"ok": true,
+"why": ""
+},
+{
+"service": "simbad",
+"query": "SELECT * FROM basic",
+"ok": false,
+"why": "no cone: whole catalogue"
+},
+{
+"service": "simbad",
+"query": "SELECT TOP 10 main_id FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 1, 2, 90)) = 1",
+"ok": false,
+"why": "cone too large"
+},
+{
+"service": "simbad",
+"query": "SELECT main_id FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1; DROP TABLE x",
+"ok": false,
+"why": "separator"
+},
+{
+"service": "simbad",
+"query": "SELECT main_id FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1 -- x",
+"ok": false,
+"why": "comment"
+},
+{
+"service": "simbad",
+"query": "SELECT main_id FROM basic /* x */ WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1",
+"ok": false,
+"why": "block comment"
+},
+{
+"service": "simbad",
+"query": "SELECT main_id FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1 UNION SELECT id FROM ident",
+"ok": false,
+"why": "union"
+},
+{
+"service": "simbad",
+"query": "SELECT main_id FROM basic WHERE oid IN (SELECT oidref FROM ident) AND CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1",
+"ok": false,
+"why": "subselect"
+},
+{
+"service": "simbad",
+"query": "SELECT a.main_id FROM basic a, ident b WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1",
+"ok": false,
+"why": "implicit join"
+},
+{
+"service": "simbad",
+"query": "SELECT id FROM ident WHERE id LIKE 'NGC%'",
+"ok": false,
+"why": "ident without oid"
+},
+{
+"service": "simbad",
+"query": "SELECT id FROM ident WHERE oidref = 1 OR 1=1",
+"ok": false,
+"why": "ident, extra condition"
+},
+{
+"service": "euclid",
+"query": "SELECT table_name FROM TAP_SCHEMA.tables",
+"ok": false,
+"why": "schema without TOP"
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 99999 table_name FROM TAP_SCHEMA.tables",
+"ok": false,
+"why": "schema, TOP too big"
+},
+{
+"service": "euclid",
+"query": "SELECT * FROM TAP_SCHEMA.keys",
+"ok": false,
+"why": "other schema table"
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 5 x FROM ivoa.obscore WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 1, 2, 0.1)) = 1",
+"ok": false,
+"why": "table not allowed"
+},
+{
+"service": "simbad",
+"query": "INSERT INTO basic VALUES (1)",
+"ok": false,
+"why": "not a select"
+},
+{
+"service": "simbad",
+"query": "SELECT TOP 5 x FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 1, 2, 0.1)) = 1\u0000",
+"ok": false,
+"why": "control char"
+},
+{
+"service": "euclid",
+"query": "SELECT x FROM dr1.mer_catalogue_wide_survey WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 1, 2, 0.1)) AND a = '\\'",
+"ok": false,
+"why": "backslash"
+},
+{
+"service": "simbad",
+"query": "SELECT TOP 99999999 main_id FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1",
+"ok": false,
+"why": "TOP absurd"
+},
+{
+"service": "simbad",
+"query": "SELECT x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,y FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1",
+"ok": false,
+"why": "too long"
+},
+{
+"service": "ned",
+"query": "SELECT prefname FROM basic WHERE CONTAINS(POINT('J2000', ra, dec), CIRCLE('J2000', 1, 2, 0.1)) = 1",
+"ok": false,
+"why": "simbad table on ned"
+},
+{
+"service": "euclid",
+"query": "SELECT 1 FROM objdir WHERE CONTAINS(POINT('J2000', ra, dec), CIRCLE('J2000', 1, 2, 0.1)) = 1",
+"ok": false,
+"why": "ned table on euclid"
+},
+{
+"service": "other",
+"query": "CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.12345678, -5.00000000, 0.12000000)) = 1",
+"ok": false,
+"why": "unknown service"
+},
+{
+"service": "simbad",
+"query": "SELECT TOP 5 main_id FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.1, -5.0, 0.50000000)) = 1",
+"ok": true,
+"why": "simbad cone at the limit"
+},
+{
+"service": "simbad",
+"query": "SELECT TOP 5 main_id FROM basic WHERE CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.1, -5.0, 0.51)) = 1",
+"ok": false,
+"why": "simbad cone over 0.5"
+},
+{
+"service": "ned",
+"query": "SELECT prefname FROM objdir WHERE CONTAINS(POINT('J2000', ra, dec), CIRCLE('J2000', 10.1, -5.0, 0.5)) = 1",
+"ok": true,
+"why": "ned cone at the limit"
+},
+{
+"service": "ned",
+"query": "SELECT prefname FROM objdir WHERE CONTAINS(POINT('J2000', ra, dec), CIRCLE('J2000', 10.1, -5.0, 0.6)) = 1",
+"ok": false,
+"why": "ned cone over 0.5"
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 5 object_id FROM dr1.mer_catalogue_wide_survey WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.1, -5.0, 1.0))",
+"ok": false,
+"why": "euclid cone over 0.5"
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 5 object_id FROM dr1.mer_catalogue_wide_survey WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 10.1, -5.0, 6))",
+"ok": false,
+"why": "euclid cone far over 0.5"
+},
+{
+"service": "euclid",
+"query": "SELECT TOP 5 object_id FROM dr1.mer_catalogue_wide_survey WHERE 1=CONTAINS(POINT('ICRS', right_ascension, declination), CIRCLE('ICRS', 10.1, -5.0, 0.5))",
+"ok": true,
+"why": "euclid cone at the limit"
+}
+]

@@ -3,7 +3,6 @@ import math
 import os
 
 import numpy as np
-import pytest
 from PIL import Image
 
 import euzoom
@@ -59,3 +58,20 @@ def test_versions_in_sync():
     v = euzoom.__version__
     assert f"version: '{v}'" in open(euzoom.viewer_js_path()).read()
     assert f"Version:     {v}" in open(os.path.join(root, "wordpress/euzoom/euzoom.php")).read()
+
+
+def test_force_refuses_foreign_folder(tmp_path):
+    import pytest
+    from helpers import make_tiff
+    from euzoom.tiler import tile
+    make_tiff(str(tmp_path / "t.tif"))
+    other = tmp_path / "precious"
+    other.mkdir()
+    (other / "notes.txt").write_text("keep")
+    with pytest.raises(SystemExit, match="refusing to delete"):
+        tile(str(tmp_path / "t.tif"), str(other), force=True, progress=False)
+    assert (other / "notes.txt").read_text() == "keep"
+    out = tmp_path / "ours"                                                  # an earlier output (has info.json) may be replaced
+    tile(str(tmp_path / "t.tif"), str(out), progress=False)
+    tile(str(tmp_path / "t.tif"), str(out), force=True, progress=False)
+    assert (out / "info.json").exists()

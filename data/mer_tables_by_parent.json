@@ -1,0 +1,366 @@
+{
+ "AEGIS": {
+  "tiles": {
+   "101792221": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "101794876": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 8070,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "101798343": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "CDFS": {
+  "tiles": {
+   "101373263": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 3700,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 6354
+   },
+   "101375808": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 3801,
+    "dr1.mer_catalogue_deep_mode": 4638,
+    "dr1.mer_catalogue_deep_visits": 6383
+   },
+   "101379642": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 3757,
+    "dr1.mer_catalogue_deep_mode": 2856,
+    "dr1.mer_catalogue_deep_visits": 6321
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "COSMOS": {
+  "tiles": {
+   "101379640": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 3865,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 6609
+   },
+   "101544256": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 14587,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "101550014": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "EDF-F": {
+  "tiles": {
+   "101363214": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "101375798": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 3820,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 6518
+   },
+   "101387390": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "EDF-N": {
+  "tiles": {
+   "101828490": {
+    "dr1.mer_catalogue_wide_survey": 3532,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 720,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 718
+   },
+   "101834627": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 6957,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 40425
+   },
+   "101841235": {
+    "dr1.mer_catalogue_wide_survey": 1689,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "EDF-S": {
+  "tiles": {
+   "101271287": {
+    "dr1.mer_catalogue_wide_survey": 3548,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "101283355": {
+    "dr1.mer_catalogue_wide_survey": 3787,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 6301,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 37550
+   },
+   "101296196": {
+    "dr1.mer_catalogue_wide_survey": 3597,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "EWS": {
+  "tiles": {
+   "102006993": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102030967": {
+    "dr1.mer_catalogue_wide_survey": 3308,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102165079": {
+    "dr1.mer_catalogue_wide_survey": 1866,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "F-014": {
+  "tiles": {
+   "102158271": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 6223,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 34715
+   },
+   "102158586": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 23712,
+    "dr1.mer_catalogue_deep_survey": 7248,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 44266
+   },
+   "102159192": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 6155,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 34874
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "HSC3": {
+  "tiles": {
+   "102138735": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102140338": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 5428,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102141900": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "HSC4": {
+  "tiles": {
+   "102138756": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102140357": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 5132,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102141921": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "ILS": {
+  "tiles": {
+   "102036056": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102040926": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 2905,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102045368": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 1684,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "SELFCAL": {
+  "tiles": {
+   "102158271": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 6223,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 34715
+   },
+   "102158586": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 23712,
+    "dr1.mer_catalogue_deep_survey": 7248,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 44266
+   },
+   "102159192": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 6155,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 34874
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ },
+ "SSO": {
+  "tiles": {
+   "102085068": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102089388": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 580,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   },
+   "102092988": {
+    "dr1.mer_catalogue_wide_survey": 0,
+    "dr1.mer_catalogue_wide_mode": 0,
+    "dr1.mer_catalogue_deep_survey": 0,
+    "dr1.mer_catalogue_deep_mode": 0,
+    "dr1.mer_catalogue_deep_visits": 0
+   }
+  },
+  "tables": null,
+  "consistent": false,
+  "failed_queries": false
+ }
+}

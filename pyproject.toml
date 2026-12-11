@@ -9,7 +9,7 @@ description = "Zoomable viewer for gigapixel astronomical images: tiler, JS view
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
-authors = [{ name = "Mischa Schirmer" }]
+authors = [{ name = "EuZoom authors" }]
 keywords = ["astronomy", "image viewer", "gigapixel", "WCS", "SIMBAD", "NED", "TIFF", "Euclid"]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -23,15 +23,16 @@ dependencies = ["numpy", "tifffile", "pillow"]
 
 [project.optional-dependencies]
 compressed = ["zarr", "imagecodecs"]
-test = ["pytest", "astropy", "playwright"]
+test = ["pytest", "astropy", "playwright", "pytest-xdist", "scipy"]
 
 [project.urls]
-Homepage = "https://github.com/schirmermischa/euzoom"
-Issues = "https://github.com/schirmermischa/euzoom/issues"
+Homepage = "https://github.com/OWNER/euzoom"
+Issues = "https://github.com/OWNER/euzoom/issues"
 
 [project.scripts]
 euzoom = "euzoom.cli:main"
 euzoom-tiler = "euzoom.cli:tile_main"
+euzoom-site = "euzoom.site:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

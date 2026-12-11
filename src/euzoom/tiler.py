@@ -5,7 +5,7 @@ Input : TIFF as written by `eummy` (uncompressed uint16/uint8 RGB or grey, WCS a
 Output: <out>/info.json            image size, tile layout, WCS
         <out>/info.js              the same, as a script (lets a page opened from file:// skip fetch())
         <out>/<z>/<x>_<y>.jpg|webp z=0 is full resolution, z=maxLevel fits in one tile
-        <out>/index.html, euzoom.js   a ready-to-open viewer page (unless viewer=False)
+        <out>/index.html, euzoom.js, skymap.json   a ready-to-open viewer page (unless viewer=False)
 
 Memory is bounded by one band of tile rows (tile_size x width). Uncompressed TIFFs are memory-mapped;
 compressed/tiled ones go through tifffile's zarr store. Intermediate pyramid levels live in temporary
@@ -138,6 +138,12 @@ def write_viewer(out, key, title):
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
     shutil.copyfile(str(viewer_js_path()), os.path.join(out, "euzoom.js"))
+    sky = viewer_js_path().parent / "skymap.json"           # data of the sky-map dialog (constellations + DR1 tiling)
+    if sky.exists():
+        shutil.copyfile(str(sky), os.path.join(out, "skymap.json"))
+    extra = sky.with_name("skyextra.json")                  # NGC/IC, PGC, ACO objects and names (loaded when needed; optional)
+    if extra.exists():
+        shutil.copyfile(str(extra), os.path.join(out, "skyextra.json"))
 
 
 def tile(input, output, tile_size=512, fmt="jpg", quality=88, title=None, jobs=None, tmpdir=None,
@@ -162,6 +168,9 @@ def tile(input, output, tile_size=512, fmt="jpg", quality=88, title=None, jobs=N
         sizes.append((math.ceil(sizes[-1][0] / 2), math.ceil(sizes[-1][1] / 2)))
     nlev = len(sizes)
     if os.path.exists(output) and force:
+        if os.listdir(output) and not os.path.exists(os.path.join(output, "info.json")):     # --force deletes the folder: only a tile pyramid of ours
+            raise SystemExit(f"refusing to delete {output}: it is not empty and has no info.json, so it does not look like an earlier euzoom output. "
+                             f"Remove it yourself or choose another output folder.")
         shutil.rmtree(output)
     os.makedirs(output, exist_ok=True)
     scratch = tempfile.mkdtemp(prefix="euzoom_", dir=tmpdir)
