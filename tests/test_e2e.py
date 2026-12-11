@@ -842,7 +842,12 @@ def test_globe_new_groups_and_cluster_filter(page):
     g = f"{V}._gd"
     pg.evaluate(f"{V}._globeExtra({g})")
     pg.wait_for_function(f"{g}.extraOk === true", timeout=10000)
-    # shipped data: Hickson groups and Arp galaxies from Stellarium; their redshifts show the filter row, but there are no masses / catalogues yet
+    # the shipped skyextra.json now carries the SZ / X-ray clusters and BCGs: start from a globe without them, so that the data merged below are the only ones
+    pg.evaluate(f"""(() => {{ const g = {g}, D = g.sky.dso; delete D.sz; delete D.bcg; g.cats = []; g.nameIdx = null; g.layers.sz = g.layers.bcg = false;
+        for (const k of ['sz', 'bcg']) if (g.togLb && g.togLb[k]) g.togLb[k].style.display = 'none';
+        for (const o of g.twSel.options) if (o.value === 'sz' || o.value === 'bcg') o.hidden = true;
+        {V}._globeFilterUI(g, true, false, 0); {V}._globeDraw(); }})()""")
+    # Hickson groups and Arp galaxies from Stellarium: their redshifts show the filter row, but there are no masses / catalogues
     n = pg.evaluate(f"[{g}.sky.dso.hcg.length, {g}.sky.dso.arp.length, {g}.sky.dso.sz === undefined]")
     assert 80 <= n[0] <= 100 and 300 <= n[1] <= 340 and n[2], n
     assert pg.locator(".euz-gcf").is_visible() and not pg.locator(".euz-gcf span:has(.euz-gfi)").is_visible() and not pg.locator("input[data-layer=sz]").is_visible()
@@ -854,9 +859,9 @@ def test_globe_new_groups_and_cluster_filter(page):
     # a data file with SZ clusters: layer, masses, catalogues, the filter, the tile list
     c = pg.evaluate(f"{g}.sky.tiles.EWS[0].slice(1, 3)")                                                      # a real tile: the list needs clusters inside the footprints
     ra, dec = c
-    pg.evaluate(f"""{V}._globeMerge({g}, {{ cats: ['ACO', 'SPT-SZ', 'SPTpol', 'SPT-ECS', 'PSZ2', 'ACT', 'MCXC', 'MACS', 'eRASS1'],
+    pg.evaluate(f"""{V}._globeMerge({g}, {{ cats: ['ACO', 'SPT-SZ', 'SPT-ECS', 'PSZ2', 'ACT', 'MCXC', 'MACS', 'eRASS1'],
         dso: {{ sz: [['SPT-CL J0000-0000', {ra}, {dec}, null], ['ACT-CL J1', {ra}, {dec + 0.03}, null], ['PSZ2 G3', {ra}, {dec - 0.03}, null], ['MACS J4', {ra}, {dec + 0.06}, null]] }},
-        attr: {{ sz: {{ 'SPT-CL J0000-0000': [0.5, 6.0, 2 | 16], 'ACT-CL J1': [1.1, 2.0, 32], 'PSZ2 G3': [0.1, 9.5, 16], 'MACS J4': [0.4, null, 128] }} }} }})""")
+        attr: {{ sz: {{ 'SPT-CL J0000-0000': [0.5, 6.0, 2 | 8], 'ACT-CL J1': [1.1, 2.0, 16], 'PSZ2 G3': [0.1, 9.5, 8], 'MACS J4': [0.4, null, 64] }} }} }})""")
     assert pg.locator("input[data-layer=sz]").is_visible() and pg.locator(".euz-gcf span:has(.euz-gfi)").is_visible() and pg.locator(".euz-gcf select").is_visible()
     assert pg.evaluate("[...document.querySelectorAll('.euz-gcf select option')].map(o => o.textContent)") == ["All catalogues", "SPT-SZ", "PSZ2", "ACT", "MACS"]
     pg.evaluate(f"{V}._globeGoTo({g}, false, {{ ra: {ra}, dec: {dec}, fov: 3 }}); {g}.layers.sz = true; {V}._globeDraw()")
@@ -866,12 +871,12 @@ def test_globe_new_groups_and_cluster_filter(page):
     pg.fill(".euz-gfi[aria-label='z \u2264']", "1.0"); pg.wait_for_function(f"{g}.objs.filter(o => o[4] === 'sz').length === 1", timeout=3000)
     pg.fill(".euz-gfi[aria-label='M500 \u2265']", "7"); pg.wait_for_function(f"{g}.objs.filter(o => o[4] === 'sz').length === 0", timeout=3000)
     pg.fill(".euz-gfi[aria-label='M500 \u2265']", ""); pg.fill(".euz-gfi[aria-label='z \u2264']", ""); pg.fill(".euz-gfi[aria-label='z \u2265']", "")
-    pg.select_option(".euz-gcf select", label="PSZ2")                                                          # catalogue: PSZ2 only (bit 16)
+    pg.select_option(".euz-gcf select", label="PSZ2")                                                          # catalogue: PSZ2 only (bit 8)
     pg.wait_for_function(f"{g}.objs.filter(o => o[4] === 'sz').length === 2", timeout=3000)                  # SPT-CL (SPT-SZ + PSZ2) and PSZ2 G3
     pg.locator(".euz-gcf button").click()
     pg.wait_for_function(f"{g}.flt === null && {g}.objs.filter(o => o[4] === 'sz').length === 4", timeout=3000)
     # hover text and the tile list carry z and mass
-    t = pg.evaluate(f"{V}._globeObjText({g}.objs.find(o => o[3][0] === 'SPT-CL J0000-0000') && Object.assign({{}}, {{ name: 'x', kind: 'SZ / X-ray cluster', z: 0.5, M: 6, cats: 18 }}))")
+    t = pg.evaluate(f"{V}._globeObjText({g}.objs.find(o => o[3][0] === 'SPT-CL J0000-0000') && Object.assign({{}}, {{ name: 'x', kind: 'SZ / X-ray cluster', z: 0.5, M: 6, cats: 10 }}))")
     assert t == "x \u00b7 SZ / X-ray cluster \u00b7 z 0.5 \u00b7 M500 6.00\u00d710\u00b9\u2074 M\u2609 \u00b7 SPT-SZ, PSZ2", t
     pg.select_option(".euz-gtws", "sz")
     pg.fill(".euz-gfi[aria-label='z \u2265']", "0.45")

@@ -2,6 +2,8 @@
 import importlib.util
 import pathlib
 
+import pytest
+
 root = pathlib.Path(__file__).parent.parent / "scripts"
 
 
@@ -140,3 +142,9 @@ def test_mass_units_from_the_votable_and_macs_anywhere_in_the_mcxc_row():
     rows, _ = fc.fetch_one_web("MCXC", run=lambda url: vot)
     assert [r[1] for r in rows if r[0] == "MACS"] == ["MACS J0011.7-1523"]               # found in the Simbad column, not only in AName
     assert fc.SPECS["MACS"].get("derived") == "MCXC"
+
+
+def test_merge_without_metadata_files_says_so(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        mt.merge(str(tmp_path))
+    assert "DR1_*_MER_public.fits" in str(e.value)

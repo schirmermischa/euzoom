@@ -9,7 +9,7 @@
 Output : dso/openngc.csv   NGC.csv + addendum.csv of OpenNGC (github.com/mattiaverga/OpenNGC, CC-BY-SA-4.0): NGC/IC/Messier, ~14000 objects
          dso/stellarium.txt  Stellarium's deep-sky catalogue (github.com/Stellarium/stellarium, nebulae/default/catalog.txt; compiled from SIMBAD, NED and
                            VizieR): ~2,450 planetary nebulae, ~5,250 Abell/ACO clusters, ~2,000 HII regions, reflection nebulae, supernova remnants
-         dso/pgc.csv       main_id, ra, dec, bmag, vmag, pgc     SIMBAD objects with a PGC (HyperLEDA) identifier brighter than the limit
+         dso/pgc.csv       main_id, ra, dec, bmag, vmag, pgc     SIMBAD objects with a LEDA (= PGC number, HyperLEDA) identifier brighter than the limit
          dso/aco.csv       main_id, ra, dec, aco, z              SIMBAD galaxy clusters with an ACO identifier (Abell + southern ACO)
 Then    python scripts/make_tiling.py ... --dso-extra dso/      (writes skyextra.json next to skymap.json)
 
@@ -31,9 +31,10 @@ STELLARIUM = "https://raw.githubusercontent.com/Stellarium/stellarium/master/neb
 FILES = {"openngc": "openngc.csv", "stellarium": "stellarium.txt", "pgc": "pgc.csv", "aco": "aco.csv"}
 SIMBAD = ["https://simbad.cds.unistra.fr/simbad/sim-tap/sync", "https://simbad.harvard.edu/simbad/sim-tap/sync"]
 
+# SIMBAD now lists the PGC numbers of galaxies as 'LEDA    2557' (padded); a 'PGC %' pattern matches nothing
 PGC_ADQL = ("SELECT b.main_id, b.ra, b.dec, f.B AS bmag, f.V AS vmag, i.id AS pgc "
             "FROM ident AS i JOIN basic AS b ON b.oid = i.oidref JOIN allfluxes AS f ON f.oidref = b.oid "
-            "WHERE i.id LIKE 'PGC %' AND (f.B < {lim} OR f.V < {lim}) AND b.ra >= {a} AND b.ra < {b}")
+            "WHERE i.id LIKE 'LEDA %' AND (f.B < {lim} OR f.V < {lim}) AND b.ra >= {a} AND b.ra < {b}")
 ACO_ADQL = ("SELECT b.main_id, b.ra, b.dec, i.id AS aco, b.rvz_redshift AS z "
             "FROM ident AS i JOIN basic AS b ON b.oid = i.oidref "
             "WHERE i.id LIKE 'ACO %' AND b.ra >= {a} AND b.ra < {b}")

@@ -33,6 +33,8 @@ def merge(indir):
         out["DEC"] = np.ma.filled(np.ma.asarray(t["DEC_AVERAGE"], dtype=float), np.nan)
         out["PARENT"] = np.array([parent] * len(t), dtype="U8")
         parts.append(out)
+    if not parts:
+        raise SystemExit(f"no DR1_*_MER_public.fits files in {indir!r} (run from the folder that holds it, or give the full path)")
     allt = vstack(parts, metadata_conflicts="silent")
     allt.sort(["PARENT", "TILE_INDEX"])
     allt["RA"].unit = allt["DEC"].unit = "deg"
@@ -295,8 +297,8 @@ def openngc(path):
     return objs, alias
 
 
-CATS = ["ACO", "SPT-SZ", "SPTpol", "SPT-ECS", "PSZ2", "ACT", "MCXC", "MACS", "eRASS1"]   # bit i of a cluster's catalogue mask = CATS[i]
-SZ_PRIORITY = ["SPT-SZ", "SPTpol", "SPT-ECS", "ACT", "PSZ2", "MCXC", "eRASS1", "MACS"]  # name, position, redshift and mass come from the first catalogue in this order that has them
+CATS = ["ACO", "SPT-SZ", "SPT-ECS", "PSZ2", "ACT", "MCXC", "MACS", "eRASS1"]   # bit i of a cluster's catalogue mask = CATS[i]
+SZ_PRIORITY = ["SPT-SZ", "SPT-ECS", "ACT", "PSZ2", "MCXC", "eRASS1", "MACS"]  # name, position, redshift and mass come from the first catalogue in this order that has them
 SZ_ARCSEC = 120                                                                  # the same cluster in two catalogues: within 2 arcmin
 
 
@@ -565,7 +567,8 @@ def milky_way(d, px=0.25, bmax=30.0):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("indir")
+    ap.add_argument("indir", nargs="?", help="directory with the DR1_<PARENT>_MER_public.fits tile-metadata tables (ESA archive); not needed with --tiling")
+    ap.add_argument("--tiling", help="an existing data/DR1_tiling.fits (centres and corner footprints already merged): use it instead of indir and --vis-tiles")
     ap.add_argument("--constellations", required=True, help="d3-celestial data directory")
     ap.add_argument("--vis-tiles", help="CSV from ESA TAP: SELECT tile_index,ra,dec,release_name,stc_s FROM dr1.mosaic_product WHERE filter_name='VIS'")
     ap.add_argument("--fits", default="data/DR1_tiling.fits")
@@ -573,16 +576,25 @@ def main():
     ap.add_argument("--dso-extra", help="directory written by scripts/fetch_dso.py (openngc.csv, pgc.csv, aco.csv): also writes skyextra.json next to --json")
     ap.add_argument("--pgc-maglim", type=float, default=15.0, help="magnitude limit of the PGC galaxies in skyextra.json")
     a = ap.parse_args()
-    t = merge(a.indir)
-    os.makedirs(os.path.dirname(a.fits) or ".", exist_ok=True)
-    if a.vis_tiles:
-        t = apply_footprints(t, vis_footprints(a.vis_tiles))
-    write_fits(t, a.fits, nominal=bool(a.vis_tiles))
+    if a.tiling:
+        t = Table.read(a.tiling)
+        if "RA1" not in t.colnames:
+            raise SystemExit(f"{a.tiling} has no footprint corners (RA1..DEC4); give indir and --vis-tiles instead")
+        corners = True
+    else:
+        if not a.indir:
+            raise SystemExit("give indir (the DR1_*_MER_public.fits tables) or --tiling data/DR1_tiling.fits")
+        t = merge(a.indir)
+        os.makedirs(os.path.dirname(a.fits) or ".", exist_ok=True)
+        if a.vis_tiles:
+            t = apply_footprints(t, vis_footprints(a.vis_tiles))
+        write_fits(t, a.fits, nominal=bool(a.vis_tiles))
+        corners = bool(a.vis_tiles)
     good = np.isfinite(t["RA"]) & np.isfinite(t["DEC"])
     tiles = {}
     for p in sorted(set(t["PARENT"])):
         m = good & (t["PARENT"] == p)
-        if a.vis_tiles:   # corners as integer offsets (1e-3 deg) from the centre, RA offsets wrapped
+        if corners:   # corners as integer offsets (1e-3 deg) from the centre, RA offsets wrapped
             def off(row):
                 if not np.isfinite(row["RA1"]):   # no archive footprint: the viewer falls back to a square
                     return None
@@ -605,7 +617,7 @@ def main():
     with open(a.json, "w") as f:
         json.dump({"tileSize": 0.5333, "tiles": tiles, "lines": ln, "names": nm, "mw": milky_way(a.constellations), "stars": stars(a.constellations), "dso": base,
                    "credit": "Constellations, stars, deep-sky objects: d3-celestial (BSD-3, Olaf Frohn). Tiles: Euclid DR1 (ESA archive tile table)."}, f, separators=(",", ":"))
-    print(f"{len(t)} rows ({int((~good).sum())} without position) -> {a.fits}; {sum(map(len, tiles.values()))} tiles, {len(ln)} line segments -> {a.json}")
+    print(f"{len(t)} rows ({int((~good).sum())} without position) -> {a.fits if not a.tiling else '(unchanged ' + a.tiling + ')'}; {sum(map(len, tiles.values()))} tiles, {len(ln)} line segments -> {a.json}")
 
 
 if __name__ == "__main__":

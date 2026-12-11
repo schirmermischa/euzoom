@@ -55,7 +55,7 @@ Without that file the script falls back to the metadata's `RA_AVERAGE`/`DEC_AVER
 
 **Clusters, groups, BCGs.** Layers for Hickson compact groups (about 90, from Stellarium's catalogue), Arp galaxies (about 330) and, once their data are built (below), SZ / X-ray clusters and brightest cluster galaxies. A **Filter** row (it appears with the first deep-sky layer you switch on) restricts clusters, groups and BCGs by redshift, by M500 (in 10^14 solar masses) and by catalogue; objects whose value is unknown are hidden while a bound on that value is set. The filter drives the globe, the hover text and popups (z, M500, catalogues), and the "Tiles with" list (with z and M500 columns, and in the CSV). "Tiles with" has classes for all of these.
 
-*SZ and X-ray cluster catalogues* are not shipped: run `python scripts/fetch_clusters.py dso/` (needs internet; VizieR) for SPT-SZ, SPTpol 100d, SPT-ECS, Planck PSZ2, ACT DR5, MCXC (and the MACS clusters in it), MACS, eROSITA eRASS1 and the Lauer+ 2014 BCGs, then rebuild with `scripts/make_tiling.py ... --dso-extra dso/`. A cluster in several catalogues becomes one object (positions within 2 arcmin; name, redshift and mass from the first of SPT, ACT, Planck, MCXC, eRASS1 that has them; the other names stay searchable). Abell redshifts come from `fetch_dso.py --only aco` (SIMBAD). `fetch_clusters.py --list` shows what VizieR has for each catalogue and which table and columns are used.
+*SZ and X-ray cluster catalogues* are not shipped: run `python scripts/fetch_clusters.py dso/` (needs internet; VizieR) for SPT-SZ, SPT-ECS, Planck PSZ2, ACT DR5, MCXC (and the MACS clusters in it), MACS, eROSITA eRASS1 and the Lauer+ 2014 BCGs, then rebuild with `scripts/make_tiling.py ... --dso-extra dso/`. A cluster in several catalogues becomes one object (positions within 2 arcmin; name, redshift and mass from the first of SPT, ACT, Planck, MCXC, eRASS1 that has them; the other names stay searchable). Abell redshifts come from `fetch_dso.py --only aco` (SIMBAD). `fetch_clusters.py --list` shows what VizieR has for each catalogue and which table and columns are used.
 
 **Tiles with:** the row below the search field lists the DR1 tiles that contain at least one object of a class: planetary nebula, galaxy cluster (Abell/ACO), globular cluster, galactic nebula, galaxy (to mag 14). The footprint polygons are tested, not the tile centres. The tiles are outlined in pink on the globe, listed with their survey and the first targets with their decimal-degree coordinates (selectable, or copy with the icon at the end of the line; click a row to fly there), and the whole list can be copied (tab-separated, one line per object) or downloaded as CSV. A search for a single object closes the list. Clicking a star or object symbol, or the marker of a searched target, opens a popup with its coordinates and SIMBAD/NED links (it closes when you click elsewhere); right-click on a symbol copies its coordinates. In scripts: `await viewer.tilesWith('pn')`.
 
@@ -66,7 +66,11 @@ Without that file the script falls back to the metadata's `RA_AVERAGE`/`DEC_AVER
     python scripts/fetch_dso.py dso/                       # OpenNGC and Stellarium from GitHub; PGC (B or V < 15) and ACO from SIMBAD TAP
     python scripts/fetch_dso.py dso/ --only stellarium     # just the GitHub parts (--only openngc | stellarium | pgc | aco)
     python scripts/make_tiling.py DR1_tile_metadata/ --constellations d3-celestial/data --vis-tiles vis_tiles.csv --dso-extra dso/
+    # without the ESA metadata tables: start from the shipped data/DR1_tiling.fits (git clone https://github.com/ofrohn/d3-celestial first)
+    python scripts/make_tiling.py --tiling data/DR1_tiling.fits --constellations d3-celestial/data --dso-extra dso/
     sh scripts/build_wp.sh
+
+The full rebuild recipe (inputs and where they come from, from-scratch and quick rebuilds, a checklist for DR2) is in [`scripts/README.md`](scripts/README.md).
 
 `--pgc-maglim` on either script sets the PGC limit (the file grows by about 9 bytes per galaxy before compression; 15 mag is roughly 1 MB). ACO clusters appear when the field is below 60°.
 

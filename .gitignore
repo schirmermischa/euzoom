@@ -10,3 +10,7 @@ dist/
 *.zip
 # generated copy of the viewer, see scripts/build_wp.sh
 wordpress/euzoom/assets/euzoom.js
+# external inputs of scripts/make_tiling.py (see scripts/README.md): clone of github.com/ofrohn/d3-celestial, ESA tile metadata
+d3-celestial/
+DR1_tile_metadata/
+dso/*.bak

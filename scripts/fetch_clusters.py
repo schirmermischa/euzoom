@@ -10,8 +10,7 @@
 Then    python scripts/make_tiling.py ... --dso-extra dso/   (merges clusters.csv into skyextra.json: layer "SZ / X-ray clusters", "Brightest cluster galaxies")
 
 Catalogues (VizieR identifiers):
-    SPT-SZ    J/ApJS/216/27   Bleem+ 2015, SPT-SZ 2500 deg2             SPTpol  J/AJ/159/110   Huang+ 2020, SPTpol 100d
-    SPT-ECS   J/ApJS/247/25   Bleem+ 2020, SPTpol Extended Cluster Survey
+    SPT-SZ    J/ApJS/216/27   Bleem+ 2015, SPT-SZ 2500 deg2             SPT-ECS J/ApJS/247/25  Bleem+ 2020, SPT Extended Cluster Survey
     PSZ2      J/A+A/594/A27   Planck 2015 SZ catalogue                  ACT     J/ApJS/253/3   Hilton+ 2021, ACT DR5
     MCXC      J/A+A/534/A109  Piffaretti+ 2011 (also marks the MACS clusters that it contains)
     MACS      (from MCXC)     no complete MACS catalogue exists; the MACS clusters that MCXC contains (Ebeling+ 2007, 2010 and others) are used
@@ -41,7 +40,6 @@ TAP = ["https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync"]            # --tap
 # per catalogue: VizieR identifier, a regex of the preferred table (else the table with most matching columns), and overrides of the column guesses
 SPECS = {
     "SPT-SZ": dict(cat="J/ApJS/216/27", prefer=r"table4$"),
-    "SPTpol": dict(cat="J/AJ/159/110", prefer=r"table"),
     "SPT-ECS": dict(cat="J/ApJS/247/25", prefer=r"/cand$"),
     "PSZ2": dict(cat="J/A+A/594/A27", prefer=r"/psz2$"),
     "ACT": dict(cat="J/ApJS/253/3", prefer=r"/clusters$"),
@@ -283,7 +281,7 @@ def main(argv=None):
     ap.add_argument("--tap", help="TAP sync URL to use instead of tapvizier.cds.unistra.fr")
     ap.add_argument("--csv", nargs="+", metavar="KEY=FILE", help="use a table you downloaded yourself (VizieR web form 'CSV', TOPCAT) for a catalogue instead of asking the service, e.g. --csv ACT=clusters.csv PSZ2=psz2.csv; keys: "
                     + ", ".join(SPECS))
-    ap.add_argument("--cat", nargs="+", metavar="KEY=ID", help="use another VizieR catalogue identifier for a key, e.g. --cat SPTpol=J/AJ/159/110")
+    ap.add_argument("--cat", nargs="+", metavar="KEY=ID", help="use another VizieR catalogue identifier for a key, e.g. --cat ACT=J/ApJS/253/3")
     ap.add_argument("--timeout", type=int, default=60, help="seconds to wait for each request (default 60; the big catalogues may need more)")
     ap.add_argument("--list", action="store_true", help="show the tables and columns found for each catalogue and exit")
     ap.add_argument("--print-queries", action="store_true", help="print the ADQL and exit")
