@@ -63,19 +63,19 @@ def test_sz_merge_priority_masks_and_aliases(tmp_path):
         "SPT-SZ,SPT-CL J0040-3000,10.0005,-30.0003,0.52,\n"          # same cluster 2" away: SPT names it, PSZ2 gives the mass, SPT the redshift
         "ACT,ACT-CL J0000+1000,150.0,10.0,0.7,3.0\n"
         "MACS,MACS J1000.0+1000,150.5,10.0,0.6,\n"                    # 30' from the ACT cluster: another one
-        "BCG,NGC 1,20.0,20.0,0.03,\n")
-    sz, bcg, attr, alias = mt.sz_clusters(str(tmp_path / "clusters.csv"))
-    assert [c[0] for c in sz] == ["SPT-CL J0040-3000", "ACT-CL J0000+1000", "MACS J1000.0+1000"] and bcg[0][0] == "NGC 1"
+        "BCG,NGC 1,20.0,20.0,0.03,\n")                                # old brightest-cluster-galaxy rows are ignored
+    sz, attr, alias = mt.sz_clusters(str(tmp_path / "clusters.csv"))
+    assert [c[0] for c in sz] == ["SPT-CL J0040-3000", "ACT-CL J0000+1000", "MACS J1000.0+1000"] and "bcg" not in attr
     a = attr["sz"]
     assert a["SPT-CL J0040-3000"] == [0.52, 6.0, (1 << mt.CATS.index("SPT-SZ")) | (1 << mt.CATS.index("PSZ2"))]
-    assert a["MACS J1000.0+1000"][1] is None and attr["bcg"]["NGC 1"][0] == 0.03
+    assert a["MACS J1000.0+1000"][1] is None
     assert ("PSZ2 G1", 10.0, -30.0, "sz") in alias or any(x[0] == "PSZ2 G1" and x[3] == "sz" for x in alias)
 
 
 def test_dso_extra_with_only_clusters_and_stellarium_groups(tmp_path):
     (tmp_path / "clusters.csv").write_text("cat,name,ra,dec,z,m500\nACT,ACT-CL J1,150.0,10.0,0.7,3.0\nBCG,NGC 1,20.0,20.0,0.03,\n")
     ex = mt.dso_extra(str(tmp_path), {"gal": [], "cl": []})
-    assert [o[0] for o in ex["dso"]["sz"]] == ["ACT-CL J1"] and ex["attr"]["bcg"]["NGC 1"] == [0.03, None, 0] and ex["cats"][0] == "ACO"
+    assert [o[0] for o in ex["dso"]["sz"]] == ["ACT-CL J1"] and "bcg" not in ex["attr"] and "bcg" not in ex["dso"] and ex["cats"][0] == "ACO"
     def hrow(ra, dec, hcg, z="0.04"):
         f = ["0"] * 45
         f[1], f[2], f[3], f[4], f[5], f[10], f[37] = str(ra), str(dec), "15", "99", "Gx", z, hcg
@@ -148,3 +148,4 @@ def test_merge_without_metadata_files_says_so(tmp_path):
     with pytest.raises(SystemExit) as e:
         mt.merge(str(tmp_path))
     assert "DR1_*_MER_public.fits" in str(e.value)
+

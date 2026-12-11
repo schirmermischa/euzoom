@@ -10,7 +10,7 @@ rebuild, so the work can be repeated for a new Euclid release or a new catalogue
 ESA archive  DR1_<PARENT>_MER_public.fits ─┐
 ESA TAP      vis_tiles.csv ────────────────┼─ make_tiling.py ─► data/DR1_tiling.fits          (tile centres + 4 corners, per survey)
 d3-celestial data/ (git clone) ────────────┤                  ─► static/skymap.json          (tiles, constellations, stars, Milky Way, d3 objects)
-dso/ (fetch_dso.py, fetch_clusters.py) ────┘                  ─► static/skyextra.json        (OpenNGC, PGC, ACO, clusters, BCGs, aliases)
+dso/ (fetch_dso.py, fetch_clusters.py) ────┘                  ─► static/skyextra.json        (OpenNGC, PGC, ACO, clusters, aliases)
 ESA TAP  dr1.mer_catalogue_* tile lists ──── map_mer_tables.py ─► static/mer_tables.json      (tile -> Euclid catalogue table)
                                               build_wp.sh ─► wordpress/euzoom/assets/*, dist/euzoom-wp.zip
 ```
@@ -21,7 +21,7 @@ ESA TAP  dr1.mer_catalogue_* tile lists ──── map_mer_tables.py ─► st
 | `vis_tiles.csv` | ESA TAP, query below | tile centres and footprint corners | no (the result is in `data/DR1_tiling.fits`) |
 | `d3-celestial/data` | `git clone https://github.com/ofrohn/d3-celestial` (BSD-3, Olaf Frohn) | constellations, stars (`stars.8.json`), deep-sky list (`dsos.14.json`), Milky Way (`mw.json`) | no |
 | `dso/openngc.csv`, `stellarium.txt`, `pgc.csv`, `aco.csv` | `scripts/fetch_dso.py` (GitHub; SIMBAD TAP) | `skyextra.json` | yes |
-| `dso/clusters.csv` | `scripts/fetch_clusters.py` (VizieR) | SZ / X-ray cluster and BCG layers | yes |
+| `dso/clusters.csv` | `scripts/fetch_clusters.py` (VizieR) | SZ / X-ray cluster layer | yes |
 
 `vis_tiles.csv` query, run at the ESA TAP service (https://eas.esac.esa.int, ADQL, CSV output):
 

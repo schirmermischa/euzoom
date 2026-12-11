@@ -521,13 +521,31 @@ def test_globe_dialog(page):
     assert gridbox.is_checked() and pg.evaluate(f"{V}._gd.layers.grid")
     gridbox.uncheck(); assert not pg.evaluate(f"{V}._gd.layers.grid"); gridbox.check()
     boxes = pg.locator(".euz-globe input[data-parent]")
-    assert boxes.count() == 14 and boxes.first.evaluate("e => e.nextSibling.textContent") == "EWS"
-    assert boxes.evaluate_all("els => els.filter(e => !e.checked).map(e => e.dataset.parent)") == ["F-014"]       # F-014 starts hidden
-    assert pg.evaluate(f"!!{V}._gd.off['F-014']")
-    # layers: default on = constellations, grid, stars, Magellanic Clouds, ecliptic band; deep-sky groups off; each toggles
+    assert boxes.count() == 13 and boxes.first.evaluate("e => e.nextSibling.textContent") == "EWS"
+    assert boxes.evaluate_all("els => els.filter(e => !e.checked).map(e => e.dataset.parent)") == []             # F-014 (= SELFCAL) is not offered ...
+    assert pg.evaluate(f"!!{V}._gd.off['F-014']")                                                                  # ... and stays hidden
+    desel = pg.locator(".euz-gdesel")
+    assert desel.text_content() == "Deselect all"
+    desel.click()
+    assert boxes.evaluate_all("els => els.every(e => !e.checked)") and pg.evaluate(f"Object.keys({V}._gd.off).length") == 14 and desel.text_content() == "Select all"
+    desel.click()
+    assert boxes.evaluate_all("els => els.every(e => e.checked)") and pg.evaluate(f"Object.keys({V}._gd.off)") == ["F-014"]
+    boxes.first.uncheck(); boxes.first.check()
+    # double-click a survey: slew to it (not for the all-sky EWS and OTHER)
+    pg.evaluate(f"{{const g = {V}._gd; (g.win || window).cancelAnimationFrame(g._raf); g.st.lam = 1; g.st.phi = 0.2; {V}._globeDraw(); }}")
+    for nm in ("EWS", "OTHER"):
+        if pg.locator(f".euz-globe input[data-parent={nm}]").count():
+            pg.locator(f".euz-globe label:has(input[data-parent={nm}])").dblclick(); pg.wait_for_timeout(300)
+            assert pg.evaluate(f"[{V}._gd.st.lam, {V}._gd.st.phi]") == [1, 0.2], nm
+    sv = [x for x in boxes.evaluate_all("els => els.map(e => e.dataset.parent)") if x not in ("EWS", "OTHER")][0]
+    v = pg.evaluate(f"{V}._surveyView({V}._gd, '{sv}')")
+    pg.locator(f".euz-globe label:has(input[data-parent={sv}])").dblclick()
+    pg.wait_for_function(f"Math.abs({V}._gd.st.lam * 180 / Math.PI - {v['ra']}) < 0.01 && Math.abs({V}._gd.st.phi * 180 / Math.PI - {v['dec']}) < 0.01", timeout=4000)
+    assert pg.locator(f".euz-globe input[data-parent={sv}]").is_checked()                      # the two clicks cancel out
+    # layers: default on = constellations, grid, stars, zodiacal band (the Magellanic Clouds are always drawn, no toggle); deep-sky groups off; each toggles
     pg.locator(".euz-globe input[data-layer=stars]").check()
     lay = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.euz-globe input[data-layer]')].map(e => [e.dataset.layer, e.checked]))")
-    assert lay == {"con": True, "grid": True, "stars": True, "gal": False, "gc": False, "pn": False, "cl": False, "nb": False, "hcg": False, "arp": False, "sz": False, "bcg": False, "mc": True, "ecl": True}, lay
+    assert lay == {"con": True, "grid": True, "stars": True, "gal": False, "gc": False, "pn": False, "cl": False, "nb": False, "hcg": False, "arp": False, "sz": False, "ecl": True}, lay
     st = pg.evaluate(f"[{V}._gd.stars.n, {V}._gd.stars.mag[0], {V}._gd.stars.mag[{V}._gd.stars.n - 1], {V}._gd.sky.dso.gal.length, {V}._gd.sky.dso.cl.length]")
     assert st[0] > 40000 and st[1] < -1 and 7.5 < st[2] < 8.9 and st[3] > 9000 and st[4] == 94, st            # Sirius first, V<=8 last
     for k in ("gal", "gc", "pn", "cl", "stars", "con"):
@@ -842,10 +860,10 @@ def test_globe_new_groups_and_cluster_filter(page):
     g = f"{V}._gd"
     pg.evaluate(f"{V}._globeExtra({g})")
     pg.wait_for_function(f"{g}.extraOk === true", timeout=10000)
-    # the shipped skyextra.json now carries the SZ / X-ray clusters and BCGs: start from a globe without them, so that the data merged below are the only ones
-    pg.evaluate(f"""(() => {{ const g = {g}, D = g.sky.dso; delete D.sz; delete D.bcg; g.cats = []; g.nameIdx = null; g.layers.sz = g.layers.bcg = false;
-        for (const k of ['sz', 'bcg']) if (g.togLb && g.togLb[k]) g.togLb[k].style.display = 'none';
-        for (const o of g.twSel.options) if (o.value === 'sz' || o.value === 'bcg') o.hidden = true;
+    # the shipped skyextra.json now carries the SZ / X-ray clusters: start from a globe without them, so that the data merged below are the only ones
+    pg.evaluate(f"""(() => {{ const g = {g}, D = g.sky.dso; delete D.sz; g.cats = []; g.nameIdx = null; g.layers.sz = false;
+        for (const k of ['sz']) if (g.togLb && g.togLb[k]) g.togLb[k].style.display = 'none';
+        for (const o of g.twSel.options) if (o.value === 'sz') o.hidden = true;
         {V}._globeFilterUI(g, true, false, 0); {V}._globeDraw(); }})()""")
     # Hickson groups and Arp galaxies from Stellarium: their redshifts show the filter row, but there are no masses / catalogues
     n = pg.evaluate(f"[{g}.sky.dso.hcg.length, {g}.sky.dso.arp.length, {g}.sky.dso.sz === undefined]")
@@ -1027,6 +1045,8 @@ def test_globe_lasso_middle_button(page):
     ids = pg.evaluate(f"{g}.ls.ids")
     assert len(exp) >= 1 and ids == exp, (ids, exp)
     assert pg.evaluate("window.__clip") == " ".join(exp) and f"Lasso: {len(exp)} tile" in pg.locator(".euz-gsel").inner_text()
+    msg = pg.locator(".euz-gsel").inner_text()
+    assert ", copied to clipboard: " in msg and msg.rstrip().endswith(" ".join(exp[:3]) + (" [...]" if len(exp) > 3 else "")), msg
     pg.mouse.click(cb[0] + 30, cb[1] + 30)                                          # left click: lasso gone
     pg.wait_for_function(f"{g}.ls === null", timeout=3000)
     # freehand: a circle drawn with the button held down, closed on release

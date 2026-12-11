@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the galaxy-cluster catalogues for the sky map (SZ and X-ray surveys, brightest cluster galaxies) from VizieR (CDS).
+"""Download the galaxy-cluster catalogues for the sky map (SZ and X-ray surveys) from VizieR (CDS).
 
     python scripts/fetch_clusters.py dso/                    # all catalogues -> dso/clusters.csv
     python scripts/fetch_clusters.py dso/ --only PSZ2 ACT    # some of them
@@ -7,7 +7,7 @@
     python scripts/fetch_clusters.py dso/ --via tap          # VizieR's TAP service instead of the web interface (default: web)
     python scripts/fetch_clusters.py dso/ --list             # which tables and columns VizieR has for each catalogue (and what this script would use)
     python scripts/fetch_clusters.py dso/ --print-queries    # the ADQL, e.g. to paste into TOPCAT
-Then    python scripts/make_tiling.py ... --dso-extra dso/   (merges clusters.csv into skyextra.json: layer "SZ / X-ray clusters", "Brightest cluster galaxies")
+Then    python scripts/make_tiling.py ... --dso-extra dso/   (merges clusters.csv into skyextra.json: layer "SZ / X-ray clusters")
 
 Catalogues (VizieR identifiers):
     SPT-SZ    J/ApJS/216/27   Bleem+ 2015, SPT-SZ 2500 deg2             SPT-ECS J/ApJS/247/25  Bleem+ 2020, SPT Extended Cluster Survey
@@ -15,7 +15,6 @@ Catalogues (VizieR identifiers):
     MCXC      J/A+A/534/A109  Piffaretti+ 2011 (also marks the MACS clusters that it contains)
     MACS      (from MCXC)     no complete MACS catalogue exists; the MACS clusters that MCXC contains (Ebeling+ 2007, 2010 and others) are used
     eRASS1    J/A+A/685/A106  Bulbul+ 2024, eROSITA clusters and groups (western Galactic hemisphere)
-    BCG       J/ApJ/797/82    Lauer+ 2014, brightest cluster galaxies (433 in Abell clusters, z <= 0.08)
 
 Output : dso/clusters.csv   cat, name, ra, dec, z, m500      (ra, dec in degrees; m500 in 1e14 solar masses; empty = unknown)
 
@@ -46,7 +45,6 @@ SPECS = {
     "MCXC": dict(cat="J/A+A/534/A109", prefer=r"/mcxc$"),
     "MACS": dict(cat=None, derived="MCXC"),                      # not published as a catalogue (Piffaretti+ 2011, sect. 2.1.5): the MACS clusters are taken from MCXC
     "eRASS1": dict(cat="J/A+A/685/A106", prefer=r"."),
-    "BCG": dict(cat="J/ApJ/797/82", prefer=r"table1$"),
 }
 GUESS = {                                                    # lower-case column names, best first
     "name": ["name", "spt-cl", "sptcl", "act-cl", "cluster", "id", "source", "target", "simbad", "mcxc", "_name"],

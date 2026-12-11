@@ -303,15 +303,17 @@ SZ_ARCSEC = 120                                                                 
 
 
 def sz_clusters(path):
-    """clusters.csv (cat, name, ra, dec, z, m500 [1e14 Msun]; scripts/fetch_clusters.py) -> (sz, bcg, attr, aliases):
-    sz = [[name, ra, dec, None]] one row per cluster after merging the catalogues, bcg = brightest cluster galaxies,
+    """clusters.csv (cat, name, ra, dec, z, m500 [1e14 Msun]; scripts/fetch_clusters.py) -> (sz, attr, aliases):
+    sz = [[name, ra, dec, None]] one row per cluster after merging the catalogues,
     attr = {group: {name: [z|None, M500|None, catalogue mask]}}, aliases = [(name, ra, dec, group)] (the other catalogues' names)."""
     import csv
     import astropy.units as u
     from astropy.coordinates import SkyCoord, search_around_sky
 
-    rows, bcg = [], []
+    rows = []
     for r in csv.DictReader(open(path)):
+        if r.get("cat") == "BCG":                                     # brightest cluster galaxies were dropped; an old clusters.csv may still have them
+            continue
         try:
             ra, dec = float(r["ra"]) % 360, float(r["dec"])
         except (ValueError, KeyError):
@@ -323,7 +325,7 @@ def sz_clusters(path):
             continue
         z = round(z, 5) if z is not None and 0 < z < 5 else None
         m = round(m, 3) if m is not None and m > 0 else None
-        (bcg if r["cat"] == "BCG" else rows).append((r["cat"], re.sub(r"\s+", " ", r["name"]).strip(), ra, dec, z, m))
+        rows.append((r["cat"], re.sub(r"\s+", " ", r["name"]).strip(), ra, dec, z, m))
     sz, attr_sz, alias = [], {}, []
     if rows:
         rank = lambda r: SZ_PRIORITY.index(r[0]) if r[0] in SZ_PRIORITY else len(SZ_PRIORITY)
@@ -357,14 +359,7 @@ def sz_clusters(path):
             attr_sz[name] = [z, mass, mask]
             alias += [(x[1], first[2], first[3], "sz") for x in m[1:] if x[1] != name]
     attr = {"sz": attr_sz} if attr_sz else {}
-    bl, ba = [], {}
-    for _, name, ra, dec, z, _m in bcg:
-        if name not in ba:
-            bl.append([name, round(ra, 5), round(dec, 5), None])
-            ba[name] = [z, None, 0]
-    if ba:
-        attr["bcg"] = ba
-    return sz, bl, attr, alias
+    return sz, attr, alias
 
 
 def dso_extra(d, base, pgc_maglim=15.0):
@@ -380,7 +375,7 @@ def dso_extra(d, base, pgc_maglim=15.0):
     base_obj = [(g, o) for g, l in base.items() for o in l]
     known = [(g, o[0], o[1], o[2]) for g, o in base_obj]
     ra_k, de_k = [k[2] for k in known], [k[3] for k in known]
-    new = {k: [] for k in list(base) + ["nb", "hcg", "arp", "sz", "bcg"]}
+    new = {k: [] for k in list(base) + ["nb", "hcg", "arp", "sz"]}
     attr, clz = {}, {}                                      # attr: per-group {name: [z, M500, catalogue mask]}; clz: redshifts of ACO clusters
     alias = []                                              # (name, ra, dec, group | None)
     pgc = []                                                # (mag, pgc number, ra, dec)
@@ -425,10 +420,10 @@ def dso_extra(d, base, pgc_maglim=15.0):
         attr["arp"] = {o[0]: [o[4], None, 0] for o in arp if o[4]}
     f = os.path.join(d, "clusters.csv")
     if os.path.exists(f):
-        new["sz"], new["bcg"], a2, al2 = sz_clusters(f)
+        new["sz"], a2, al2 = sz_clusters(f)
         attr.update(a2)
         alias += al2
-    if not cand and not any(new[k] for k in ("hcg", "arp", "sz", "bcg")):
+    if not cand and not any(new[k] for k in ("hcg", "arp", "sz")):
         return None
     dummy = not cand                                                                  # only Hickson/Arp/SZ data: one inert candidate keeps the matching code simple
     cand = cand or [("pgc", (0.0, 0, 0.0, 0.0), 0.0, 0.0, [])]
