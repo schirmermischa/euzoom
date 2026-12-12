@@ -53,6 +53,10 @@ Without that file the script falls back to the metadata's `RA_AVERAGE`/`DEC_AVER
 
 **Search:** the field above the map takes a designation (`M 51`, `NGC 1300`, `PGC 2557`, `Abell 2744`, `HIP 32349`), a common name (`Whirlpool`), a constellation (`Fornax`, `UMa`) coordinates (`187.5 12.3`, `12 34 56 +12 34 56`, `12h34m56s -12d34m56s`) or a **tile number** (nine digits, `102140334` or `TILE102140334`: the globe rotates to that tile and highlights it). The globe flies to the position, rings it, and turns the DR1 tile that covers it cyan: the deep-field tile (17′) if there is one, else the wide-survey tile (32′); the status row names the tile and its survey, and links the object's SIMBAD page and, where NED has it (galaxies, galaxy clusters; for names resolved online: where Sesame found it in NED), its NED page. Names are resolved from the shipped list first (`skymap.json`/`skyextra.json`), otherwise through CDS Sesame (SIMBAD, NED, VizieR) and NED's name resolver.
 
+**Planck dust.** The map "E(B-V) Planck" (row "Maps", below the layers) shades the sky by Galactic reddening (purple 0.02 mag, orange 0.4, yellow 3). Its data are not shipped: download the Planck dust map (`HFI_CompMap_ThermalDustModel_2048_R1.20.fits`, Planck Legacy Archive or IRSA, about 1 GB), run `python scripts/make_ebv.py HFI_CompMap_ThermalDustModel_2048_R1.20.fits dso/ebv.json` (needs `astropy-healpix`) and rebuild with `scripts/make_tiling.py ... --dso-extra dso/`.
+
+**DR2 / DR3 tiles.** The survey list ends with "DR2" and "DR3" (teal and magenta, off by default): the EWS tiles inside the DR2 / DR3 footprint, drawn as standard tiles at their centres. Each release contains the earlier ones, so a release shows only the tiles that no lower layer shows: with DR1 (EWS) on, DR2 adds just the new tiles, DR3 on top just its own; with DR1 off, DR2 shows all of its tiles. Data: `python scripts/filter_releases.py` (reads `field_all_sky_overview.fits`, `DR2_healpix.fits`, `DR3_healpix.fits`; a tile counts as covered where the map is > 0, or listed in a MOC), then `scripts/make_tiling.py` (default `--releases data/releases.csv`).
+
 **Clusters and groups.** Layers for Hickson compact groups (about 90, from Stellarium's catalogue), Arp galaxies (about 330) and, once their data are built (below), SZ / X-ray clusters. A **Filter** row (it appears with the first deep-sky layer you switch on) restricts clusters and groups by redshift, by M500 (in 10^14 solar masses) and by catalogue; objects whose value is unknown are hidden while a bound on that value is set. The filter drives the globe, the hover text and popups (z, M500, catalogues), and the "Tiles with" list (with z and M500 columns, and in the CSV). "Tiles with" has classes for all of these.
 
 *SZ and X-ray cluster catalogues* are not shipped: run `python scripts/fetch_clusters.py dso/` (needs internet; VizieR) for SPT-SZ, SPT-ECS, Planck PSZ2, ACT DR5, MCXC (and the MACS clusters in it), MACS, and eROSITA eRASS1, then rebuild with `scripts/make_tiling.py ... --dso-extra dso/`. A cluster in several catalogues becomes one object (positions within 2 arcmin; name, redshift and mass from the first of SPT, ACT, Planck, MCXC, eRASS1 that has them; the other names stay searchable). Abell redshifts come from `fetch_dso.py --only aco` (SIMBAD). `fetch_clusters.py --list` shows what VizieR has for each catalogue and which table and columns are used.
@@ -65,9 +69,9 @@ Without that file the script falls back to the metadata's `RA_AVERAGE`/`DEC_AVER
 
     python scripts/fetch_dso.py dso/                       # OpenNGC and Stellarium from GitHub; PGC (B or V < 15) and ACO from SIMBAD TAP
     python scripts/fetch_dso.py dso/ --only stellarium     # just the GitHub parts (--only openngc | stellarium | pgc | aco)
-    python scripts/make_tiling.py DR1_tile_metadata/ --constellations d3-celestial/data --vis-tiles vis_tiles.csv --dso-extra dso/
+    python scripts/make_tiling.py DR1_tile_metadata/ --vis-tiles vis_tiles.csv
     # without the ESA metadata tables: start from the shipped data/DR1_tiling.fits (git clone https://github.com/ofrohn/d3-celestial first)
-    python scripts/make_tiling.py --tiling data/DR1_tiling.fits --constellations d3-celestial/data --dso-extra dso/
+    python scripts/make_tiling.py --tiling data/DR1_tiling.fits
     sh scripts/build_wp.sh
 
 The full rebuild recipe (inputs and where they come from, from-scratch and quick rebuilds, a checklist for DR2) is in [`scripts/README.md`](scripts/README.md).

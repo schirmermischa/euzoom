@@ -10,7 +10,8 @@ rebuild, so the work can be repeated for a new Euclid release or a new catalogue
 ESA archive  DR1_<PARENT>_MER_public.fits ─┐
 ESA TAP      vis_tiles.csv ────────────────┼─ make_tiling.py ─► data/DR1_tiling.fits          (tile centres + 4 corners, per survey)
 d3-celestial data/ (git clone) ────────────┤                  ─► static/skymap.json          (tiles, constellations, stars, Milky Way, d3 objects)
-dso/ (fetch_dso.py, fetch_clusters.py) ────┘                  ─► static/skyextra.json        (OpenNGC, PGC, ACO, clusters, aliases)
+dso/ (fetch_dso.py, fetch_clusters.py, make_ebv.py) ┤
+data/releases.csv (filter_releases.py: DR2, DR3 tiles) ┘                ─► static/skyextra.json        (OpenNGC, PGC, ACO, clusters, aliases, Planck E(B-V))
 ESA TAP  dr1.mer_catalogue_* tile lists ──── map_mer_tables.py ─► static/mer_tables.json      (tile -> Euclid catalogue table)
                                               build_wp.sh ─► wordpress/euzoom/assets/*, dist/euzoom-wp.zip
 ```
@@ -22,6 +23,8 @@ ESA TAP  dr1.mer_catalogue_* tile lists ──── map_mer_tables.py ─► st
 | `d3-celestial/data` | `git clone https://github.com/ofrohn/d3-celestial` (BSD-3, Olaf Frohn) | constellations, stars (`stars.8.json`), deep-sky list (`dsos.14.json`), Milky Way (`mw.json`) | no |
 | `dso/openngc.csv`, `stellarium.txt`, `pgc.csv`, `aco.csv` | `scripts/fetch_dso.py` (GitHub; SIMBAD TAP) | `skyextra.json` | yes |
 | `dso/clusters.csv` | `scripts/fetch_clusters.py` (VizieR) | SZ / X-ray cluster layer | yes |
+| `data/releases.csv` | `python scripts/filter_releases.py` (reads `field_all_sky_overview.fits`, `DR2_healpix.fits`, `DR3_healpix.fits` from the current directory; memory-mapped, so the large DR3 map is fine) | which EWS tiles lie in DR2 / DR3: only the covered tiles, with `tileId, RA, Dec` and 0/1 columns `DR2`, `DR3` (a few MB; `--full` writes every tile and column, a `.gz` name compresses). `make_tiling.py` reads it (`--releases`, default `data/releases.csv`) and stores the tiles that are new in each release in `skyextra.json` (about 0.6 MB) | yes |
+| `dso/ebv.json` | `python scripts/make_ebv.py HFI_CompMap_ThermalDustModel_2048_R1.20.fits dso/ebv.json` (the Planck dust map, about 1 GB, from the Planck Legacy Archive / IRSA; column `EBV`; `pip install astropy-healpix`) | Planck E(B-V) layer of the globe (optional; 0.5 deg raster, about 0.2 MB) | yes (the FITS is not) |
 
 `vis_tiles.csv` query, run at the ESA TAP service (https://eas.esac.esa.int, ADQL, CSV output):
 
@@ -40,18 +43,16 @@ Set up once: `python -m venv ~/venvs/euzoom-dev && . ~/venvs/euzoom-dev/bin/acti
 **Only the catalogues changed (the usual case).** Start from the shipped tiling table, no ESA files needed:
 
 ```bash
-git clone --depth 1 https://github.com/ofrohn/d3-celestial ~/devel/EUCLID/d3-celestial     # outside the repo
+git clone --depth 1 https://github.com/ofrohn/d3-celestial d3-celestial                     # in the repo root (git-ignored); make_tiling.py reads d3-celestial/data by default
 python scripts/fetch_clusters.py dso/ --mirror http://vizieridia.saao.ac.za                 # or without --mirror; --list shows the VizieR tables
-python scripts/make_tiling.py --tiling data/DR1_tiling.fits \
-       --constellations ~/devel/EUCLID/d3-celestial/data --dso-extra dso/
+python scripts/make_tiling.py --tiling data/DR1_tiling.fits                                  # also reads dso/ by default (--no-dso-extra to skip it)
 bash scripts/build_wp.sh                                                                    # copies to wordpress/, builds dist/euzoom-wp.zip
 ```
 
 **From scratch (new tile set).**
 
 ```bash
-python scripts/make_tiling.py /path/to/DR1_tile_metadata/ --vis-tiles /path/to/vis_tiles.csv \
-       --constellations ~/devel/EUCLID/d3-celestial/data --dso-extra dso/
+python scripts/make_tiling.py /path/to/DR1_tile_metadata/ --vis-tiles /path/to/vis_tiles.csv
 python scripts/map_mer_tables.py        # tile -> Euclid catalogue table, ~minutes, async ESA queries
 bash scripts/build_wp.sh
 ```

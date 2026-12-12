@@ -1,6 +1,7 @@
 """scripts/fetch_clusters.py (VizieR TAP stubbed) and the cluster / Hickson / Arp parts of scripts/make_tiling.py dso_extra (offline)."""
 import importlib.util
 import pathlib
+import sys
 
 import pytest
 
@@ -149,3 +150,11 @@ def test_merge_without_metadata_files_says_so(tmp_path):
         mt.merge(str(tmp_path))
     assert "DR1_*_MER_public.fits" in str(e.value)
 
+
+
+def test_make_tiling_defaults_to_d3_celestial_in_the_repo_and_says_so_when_it_is_missing(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["make_tiling.py", "--tiling", "x.fits"])
+    with pytest.raises(SystemExit) as e:
+        mt.main()
+    assert "d3-celestial/data" in str(e.value) and "git clone" in str(e.value)

@@ -23,7 +23,7 @@ dependencies = ["numpy", "tifffile", "pillow"]
 
 [project.optional-dependencies]
 compressed = ["zarr", "imagecodecs"]
-test = ["pytest", "astropy", "playwright", "pytest-xdist", "scipy"]
+test = ["pytest", "pytest-xdist", "astropy", "astropy-healpix", "scipy", "playwright"]
 
 [project.urls]
 Homepage = "https://github.com/OWNER/euzoom"

@@ -521,15 +521,15 @@ def test_globe_dialog(page):
     assert gridbox.is_checked() and pg.evaluate(f"{V}._gd.layers.grid")
     gridbox.uncheck(); assert not pg.evaluate(f"{V}._gd.layers.grid"); gridbox.check()
     boxes = pg.locator(".euz-globe input[data-parent]")
-    assert boxes.count() == 13 and boxes.first.evaluate("e => e.nextSibling.textContent") == "EWS"
-    assert boxes.evaluate_all("els => els.filter(e => !e.checked).map(e => e.dataset.parent)") == []             # F-014 (= SELFCAL) is not offered ...
+    assert boxes.count() == 15 and boxes.first.evaluate("e => e.nextSibling.textContent") == "EWS"
+    assert boxes.evaluate_all("els => els.filter(e => !e.checked).map(e => e.dataset.parent)") == ["DR2", "DR3"]   # the releases start off; F-014 (= SELFCAL) is not offered ...
     assert pg.evaluate(f"!!{V}._gd.off['F-014']")                                                                  # ... and stays hidden
     desel = pg.locator(".euz-gdesel")
     assert desel.text_content() == "Deselect all"
     desel.click()
-    assert boxes.evaluate_all("els => els.every(e => !e.checked)") and pg.evaluate(f"Object.keys({V}._gd.off).length") == 14 and desel.text_content() == "Select all"
+    assert boxes.evaluate_all("els => els.every(e => !e.checked)") and pg.evaluate(f"Object.keys({V}._gd.off).length") == 16 and desel.text_content() == "Select all"
     desel.click()
-    assert boxes.evaluate_all("els => els.every(e => e.checked)") and pg.evaluate(f"Object.keys({V}._gd.off)") == ["F-014"]
+    assert boxes.evaluate_all("els => els.filter(e => !e.checked).map(e => e.dataset.parent)") == ["DR2", "DR3"] and sorted(pg.evaluate(f"Object.keys({V}._gd.off)")) == ["DR2", "DR3", "F-014"]
     boxes.first.uncheck(); boxes.first.check()
     # double-click a survey: slew to it (not for the all-sky EWS and OTHER)
     pg.evaluate(f"{{const g = {V}._gd; (g.win || window).cancelAnimationFrame(g._raf); g.st.lam = 1; g.st.phi = 0.2; {V}._globeDraw(); }}")
@@ -545,7 +545,7 @@ def test_globe_dialog(page):
     # layers: default on = constellations, grid, stars, zodiacal band (the Magellanic Clouds are always drawn, no toggle); deep-sky groups off; each toggles
     pg.locator(".euz-globe input[data-layer=stars]").check()
     lay = pg.evaluate("Object.fromEntries([...document.querySelectorAll('.euz-globe input[data-layer]')].map(e => [e.dataset.layer, e.checked]))")
-    assert lay == {"con": True, "grid": True, "stars": True, "gal": False, "gc": False, "pn": False, "cl": False, "nb": False, "hcg": False, "arp": False, "sz": False, "ecl": True}, lay
+    assert lay == {"con": True, "grid": True, "stars": True, "gal": False, "gc": False, "pn": False, "cl": False, "nb": False, "hcg": False, "arp": False, "sz": False, "ecl": True, "ebv": False}, lay
     st = pg.evaluate(f"[{V}._gd.stars.n, {V}._gd.stars.mag[0], {V}._gd.stars.mag[{V}._gd.stars.n - 1], {V}._gd.sky.dso.gal.length, {V}._gd.sky.dso.cl.length]")
     assert st[0] > 40000 and st[1] < -1 and 7.5 < st[2] < 8.9 and st[3] > 9000 and st[4] == 94, st            # Sirius first, V<=8 last
     for k in ("gal", "gc", "pn", "cl", "stars", "con"):
@@ -1030,20 +1030,23 @@ def test_globe_lasso_middle_button(page):
     # square polygon of 4 middle-clicks around the centre; the expected tiles are counted independently in screen space
     half = min(pg.evaluate(f"{g}.edge") * 1.6, min(cb[2], cb[3]) * 0.3)
     sq = [(cx - half, cy - half), (cx + half, cy - half), (cx + half, cy + half), (cx - half, cy + half)]
-    exp = pg.evaluate(f"""(() => {{
-        const g = {g}, h = {half}, cx = {cx}, cy = {cy}, ids = new Set();
-        for (const k of Object.keys(g.sky.tiles)) if (!g.off[k]) for (const t of g.sky.tiles[k]) {{
-            const q = g.proj(t[1], t[2]); if (q[2] && Math.abs(q[0] - cx) < h * 0.98 && Math.abs(q[1] - cy) < h * 0.98) ids.add(String(t[0]));
-        }}
-        return [...ids].sort((a, b) => a - b);
-    }})()""")
+    def inside(f):                                                                   # tiles whose centre is within f x half of the centre (orthographic screen space)
+        return pg.evaluate(f"""(() => {{
+            const g = {g}, h = {half}, cx = {cx}, cy = {cy}, ids = new Set();
+            for (const k of Object.keys(g.sky.tiles)) if (!g.off[k]) for (const t of g.sky.tiles[k]) {{
+                const q = g.proj(t[1], t[2]); if (q[2] && Math.abs(q[0] - cx) < h * {f} && Math.abs(q[1] - cy) < h * {f}) ids.add(String(t[0]));
+            }}
+            return [...ids].sort((a, b) => a - b);
+        }})()""")
+    exp_in, exp_out = inside(0.9), inside(1.1)                                      # the lasso is gnomonic: tiles within 10 % of the edge may go either way
     for x, y in sq:
         pg.mouse.click(cb[0] + x, cb[1] + y, button="middle")
     assert pg.evaluate(f"{g}.ls.mode") == "poly" and not pg.evaluate(f"{g}.ls.done")
     pg.mouse.click(cb[0] + sq[0][0], cb[1] + sq[0][1], button="middle")             # click on the first vertex closes
     pg.wait_for_function(f"{g}.ls && {g}.ls.done", timeout=3000)
     ids = pg.evaluate(f"{g}.ls.ids")
-    assert len(exp) >= 1 and ids == exp, (ids, exp)
+    assert len(exp_in) >= 1 and set(exp_in) <= set(ids) <= set(exp_out) and ids == sorted(ids, key=int), (ids, exp_in, exp_out)
+    exp = ids
     assert pg.evaluate("window.__clip") == " ".join(exp) and f"Lasso: {len(exp)} tile" in pg.locator(".euz-gsel").inner_text()
     msg = pg.locator(".euz-gsel").inner_text()
     assert ", copied to clipboard: " in msg and msg.rstrip().endswith(" ".join(exp[:3]) + (" [...]" if len(exp) > 3 else "")), msg
@@ -1073,3 +1076,88 @@ def test_ned_details_take_the_redshift_from_the_lookup_and_spell_out_flags(page)
     assert rows["Redshift"] == "0.1234 \u00b1 0.0002" and "Redshift uncertainty" not in rows
     assert rows["Redshift quality flag"] == "SLS? \u2014 spectroscopic, multiple spectral lines (uncertain)", rows
     assert pg.errors == []
+
+
+def test_globe_planck_ebv_layer(page):
+    import base64
+    import io
+    from PIL import Image
+    pg, _, _ = page
+    _open_globe(pg)
+    pg.wait_for_function(f"!!{V}._gd.mwImg")
+    g = f"{V}._gd"
+    # a synthetic E(B-V) raster (what scripts/make_ebv.py writes): code 230 (E = 10^(-2.5 + 230/255 * 4) = 1.6 mag) within 5 deg of the galactic plane, 0 elsewhere
+    w, h = 144, 72
+    im = Image.new("L", (w, h), 0)
+    im.paste(230, (0, h // 2 - 5, w, h // 2 + 5))
+    buf = io.BytesIO(); im.save(buf, "PNG")
+    pg.evaluate(f"{{const g = {g}; g.layers.con = g.layers.grid = g.layers.stars = g.layers.mc = g.layers.ecl = false; for (const k in g.sky.tiles) g.off[k] = true; g.hl = null; g.sel = null; g.selObj = null; g.footprint = null; g.twSet = null; g.mwImg = null; }}")
+    assert pg.locator("input[data-layer=ebv]").count() == 1 and not pg.evaluate(f"{g}.layers.ebv")
+    pg.evaluate(f"{V}._globeEbv({g}, {{w: {w}, h: {h}, lo: -2.5, hi: 1.5, png: '{base64.b64encode(buf.getvalue()).decode()}'}})")
+    pg.wait_for_function(f"!!{g}.ebvImg", timeout=3000)
+    def shade(ra, dec, on):
+        return pg.evaluate(f"""(() => {{ const g = {g}; g.layers.ebv = {str(on).lower()};
+            const sz = {V}._globeSize(g); g.st.lam = {ra} * Math.PI / 180; g.st.phi = {dec} * Math.PI / 180; g.st.R = sz / (2 * Math.sin(10 * Math.PI / 180));
+            (g.win || window).cancelAnimationFrame(g._raf); {V}._globeDraw();
+            const c = document.querySelector('.euz-gcv'), d = c.getContext('2d').getImageData(c.width / 2 | 0, c.height / 2 | 0, 1, 1).data; return d[0] + d[1] + d[2]; }})()""")
+    assert shade(266.405, -28.936, True) - shade(266.405, -28.936, False) > 150           # galactic centre: dust shown, orange-yellow
+    assert shade(192.859, 27.128, True) == shade(192.859, 27.128, False)                   # north galactic pole: code 0 = transparent
+    # the maps have their own row below the layers; the cursor readout at the bottom gives RA / Dec and the value of each switched-on map
+    assert pg.locator(".euz-gmaps input[data-layer]").evaluate_all("els => els.map(e => e.dataset.layer)") == ["ecl", "ebv"]
+    assert pg.locator(".euz-gtog:not(.euz-gmaps) input[data-layer=ebv], .euz-gtog:not(.euz-gmaps) input[data-layer=ecl]").count() == 0
+    assert pg.locator(".euz-gmaps label").evaluate_all("els => els.map(e => e.textContent)") == ["Zodi at L2", "E(B-V) Planck"]
+    pg.evaluate(f"{{const g = {g}; g.layers.ebv = true; g.st.lam = 266.405 * Math.PI / 180; g.st.phi = -28.936 * Math.PI / 180; {V}._globeDraw(); }}")
+    cb = pg.locator(".euz-gcv").bounding_box()
+    pg.mouse.move(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2)
+    t = pg.locator(".euz-grd").inner_text()
+    assert t.startswith("RA: ") and "Dec: " in t and "E(B-V)=12." in t and "Zodi" not in t, t                      # code 230 = 12.8 mag at the galactic centre
+    pg.evaluate(f"{g}.layers.ecl = true; {V}._globeReadout({g})")
+    assert "Zodi=" in pg.locator(".euz-grd").inner_text()
+    pg.evaluate(f"{g}.layers.ebv = false; {g}.layers.ecl = false; {V}._globeReadout({g})")
+    assert "E(B-V)" not in pg.locator(".euz-grd").inner_text()
+    pg.mouse.move(cb["x"] + cb["width"] + 40, cb["y"] + cb["height"] / 2)                                            # pointer off the globe: dashes
+    assert pg.locator(".euz-grd").text_content() == "RA: \u2013   |   Dec: \u2013"
+
+
+def test_globe_release_layers_dr2_dr3(page):
+    import base64
+    import struct
+    pg, _, _ = page
+    _open_globe(pg)
+    g = f"{V}._gd"
+    assert pg.locator("input[data-parent=DR2]").count() == 1 and pg.locator("input[data-parent=DR3]").count() == 1
+    pg.evaluate(f"""(() => {{ const g = {g}; for (const k in g.off) delete g.off[k]; g.off['F-014'] = g.off.DR2 = g.off.DR3 = true;           // the page is shared with earlier tests: default state
+        document.querySelectorAll('.euz-globe input[data-parent]').forEach(e => {{ e.checked = !g.off[e.dataset.parent]; }}); }})()""")
+    ew = pg.evaluate(f"{g}.sky.tiles.EWS.slice(0, 2).map(t => [t[0], t[1], t[2]])")
+    ra0, dec0 = 20.0, 30.0                                                                                  # two synthetic new tiles, away from the real survey
+    def pack(tiles):
+        return base64.b64encode(b"".join(struct.pack("<IHH", i, round(r * 100) % 36000, round((d + 90) * 100)) for i, r, d in tiles)).decode()
+    dr2 = [(ew[0][0], ew[0][1], ew[0][2]), (900001, ra0, dec0)]                                           # DR2 = one tile that DR1 (EWS) already shows + one new
+    dr3 = [(900002, ra0 + 1.0, dec0)]                                                                       # DR3 adds one more
+    pg.evaluate(f"{V}._globeExtra({g})"); pg.wait_for_function(f"{g}.extraOk === true", timeout=10000)
+    pg.evaluate(f"{V}._globeMerge({g}, {{releases: {{order: ['DR2', 'DR3'], DR2: {{n: 2, b: '{pack(dr2)}'}}, DR3: {{n: 1, b: '{pack(dr3)}'}}}}}})")
+    ids = lambda k: sorted(t[0] for t in pg.evaluate(f"{g}.sky.tiles.{k}"))
+    assert ids("DR2") == sorted([ew[0][0], 900001]) and ids("DR3") == sorted([ew[0][0], 900001, 900002])    # off: every tile of the release
+    pg.locator("input[data-parent=DR2]").check()                                                            # DR2 on, EWS on: only the additional tile
+    assert ids("DR2") == [900001] and ids("DR3") == sorted([ew[0][0], 900001, 900002])                      # DR3 still off: all its tiles
+    pg.locator("input[data-parent=DR3]").check()                                                            # DR3 on over DR2 and EWS: only its own new tile
+    assert ids("DR2") == [900001] and ids("DR3") == [900002]
+    pg.locator("input[data-parent=EWS]").uncheck()                                                          # EWS off: DR2 shows its tile of EWS too
+    assert ids("DR2") == sorted([ew[0][0], 900001]) and ids("DR3") == [900002]
+    pg.locator("input[data-parent=EWS]").check()
+    # colours: teal for DR2, magenta for DR3, nothing else drawn
+    pg.evaluate(f"{{const g = {g}; g.layers.con = g.layers.grid = g.layers.stars = g.layers.mc = g.layers.ecl = g.layers.ebv = false; for (const k in g.sky.tiles) g.off[k] = true; g.mwImg = null; g.hl = null; g.sel = null; g.selObj = null; g.footprint = null; g.twSet = null; }}")
+    def px(name, ra, dec):
+        return pg.evaluate(f"""(() => {{ const g = {g}; g.off.DR2 = g.off.DR3 = true; g.off['{name}'] = false; {V}._globeRelSync(g);
+            const sz = {V}._globeSize(g); g.st.lam = {ra} * Math.PI / 180; g.st.phi = {dec} * Math.PI / 180; g.st.R = sz / (2 * Math.sin(4 * Math.PI / 180));
+            (g.win || window).cancelAnimationFrame(g._raf); {V}._globeDraw();
+            const c = document.querySelector('.euz-gcv'), d = c.getContext('2d').getImageData(c.width / 2 | 0, c.height / 2 | 0, 1, 1).data; return [d[0], d[1], d[2]]; }})()""")
+    a = px("DR2", ra0, dec0)
+    assert a[1] > a[0] + 15 and a[2] > a[0] + 15, a                                                          # teal
+    b = px("DR3", ra0 + 1.0, dec0)
+    assert b[0] > b[1] + 10 and b[2] > b[1] + 10, b                                                          # magenta
+    # a build without release data: the box unchecks itself with a hint
+    pg.evaluate(f"{{const g = {g}; g.rel = null; g.relHave = false; g.extraOk = true; g.off.DR2 = true; }}")
+    pg.locator("input[data-parent=DR2]").uncheck(); pg.locator("input[data-parent=DR2]").click()
+    pg.wait_for_function("/No DR2 tile list/.test(document.querySelector('.euz-ghint').textContent)", timeout=3000)
+    assert not pg.locator("input[data-parent=DR2]").is_checked()

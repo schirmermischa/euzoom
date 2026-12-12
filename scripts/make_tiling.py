@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Merge the Euclid DR1 MER tile-metadata tables into DR1_tiling.fits and build the sky-map data of the viewer.
 
-    python scripts/make_tiling.py DR1_tile_metadata/ --constellations d3-celestial/data
+    python scripts/make_tiling.py DR1_tile_metadata/    # reads d3-celestial/data and dso/ by default (--constellations, --dso-extra)
 
 Input : DR1_<PARENT>_MER_public.fits (one per parent: EWS, EDF-N, EDF-S, EDF-F, COSMOS, AEGIS, CDFS, F-014, ...)
-        --dso-extra dso/   (from scripts/fetch_dso.py) also writes src/euzoom/static/skyextra.json: OpenNGC, PGC galaxies, ACO clusters, search aliases
+        dso/   (--dso-extra; from scripts/fetch_dso.py, fetch_clusters.py, make_ebv.py; skipped if missing or --no-dso-extra) also writes src/euzoom/static/skyextra.json: OpenNGC, PGC galaxies, ACO clusters, search aliases
 Output: data/DR1_tiling.fits                 TILE_INDEX, RA, DEC [deg], PARENT   (all rows, one per tile and parent)
         src/euzoom/static/skymap.json        tiles (finite positions only) + constellation lines/names for the sky-map dialog
 
@@ -16,6 +16,7 @@ import glob
 import json
 import os
 import re
+import sys
 
 import numpy as np
 from astropy.io import fits
@@ -503,6 +504,53 @@ def dso_extra(d, base, pgc_maglim=15.0):
     return out
 
 
+def releases_layer(path):
+    """data/releases.csv (scripts/filter_releases.py: tileId, RA, Dec, 0/1 columns DR2, DR3, ...) -> the "releases" entry of skyextra.json, or None.
+    Per release the tiles that are new compared with the previous one, packed as 8 bytes each (uint32 tile id, uint16 RA * 100, uint16 (Dec + 90) * 100,
+    little endian, base64); the viewer adds them up (DR3 = DR2 + its "new" tiles)."""
+    import base64
+    import csv
+    if not path or not os.path.exists(path):
+        return None
+    import gzip
+    rows = list(csv.DictReader((gzip.open(path, "rt") if path.endswith(".gz") else open(path))))
+    if not rows:
+        return None
+    low = {c.lower(): c for c in rows[0]}                                   # column names in any letter case
+    rel = sorted([c for c in rows[0] if re.fullmatch(r"DR\d+", c, re.I)], key=lambda c: int(c[2:]))
+    idc = next((low[c] for c in ("tileid", "tile_id", "row") if c in low), None)
+    rac, decc = low.get("ra"), low.get("dec")
+    if not rel or not idc or not rac or not decc:
+        raise SystemExit(f"{path}: expected the columns tileId, RA, Dec and DR2 / DR3 ... as written by scripts/filter_releases.py; it has {list(rows[0])}")
+    ids = np.array([int(r[idc]) for r in rows], dtype=np.uint32)
+    ra = np.array([float(r[rac]) % 360 for r in rows])
+    dec = np.array([float(r[decc]) for r in rows])
+    out, prev = {"order": []}, np.zeros(len(rows), dtype=bool)
+    for c in rel:
+        flag = np.array([r[c] == "1" for r in rows])
+        if (prev & ~flag).any():
+            print(f"  {c} does not contain {int((prev & ~flag).sum())} tiles of the previous release: they stay in it", file=sys.stderr)
+        new = flag & ~prev
+        arr = np.zeros(int(new.sum()), dtype=[("id", "<u4"), ("ra", "<u2"), ("dec", "<u2")])
+        arr["id"], arr["ra"] = ids[new], np.round(ra[new] * 100) % 36000
+        arr["dec"] = np.round((dec[new] + 90) * 100)
+        out[c] = {"n": len(arr), "b": base64.b64encode(arr.tobytes()).decode()}
+        out["order"].append(c)
+        prev |= flag
+    return out
+
+
+def ebv_layer(d):
+    """dso/ebv.json (scripts/make_ebv.py: the Planck E(B-V) raster) -> the "ebv" entry of skyextra.json, or None"""
+    f = os.path.join(d, "ebv.json")
+    if not os.path.exists(f):
+        return None
+    e = json.load(open(f))
+    if not {"w", "h", "lo", "hi", "png"} <= set(e):
+        raise SystemExit(f"{f}: not an E(B-V) raster written by scripts/make_ebv.py")
+    return e
+
+
 def milky_way(d, px=0.25, bmax=30.0):
     """d3-celestial mw.json (5 nested brightness outlines, GeoJSON on the sphere) -> a small galactic (l, b) brightness raster.
 
@@ -564,13 +612,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("indir", nargs="?", help="directory with the DR1_<PARENT>_MER_public.fits tile-metadata tables (ESA archive); not needed with --tiling")
     ap.add_argument("--tiling", help="an existing data/DR1_tiling.fits (centres and corner footprints already merged): use it instead of indir and --vis-tiles")
-    ap.add_argument("--constellations", required=True, help="d3-celestial data directory")
+    ap.add_argument("--constellations", default="d3-celestial/data", help="d3-celestial data directory (default d3-celestial/data: a git clone of github.com/ofrohn/d3-celestial in the repository)")
     ap.add_argument("--vis-tiles", help="CSV from ESA TAP: SELECT tile_index,ra,dec,release_name,stc_s FROM dr1.mosaic_product WHERE filter_name='VIS'")
     ap.add_argument("--fits", default="data/DR1_tiling.fits")
     ap.add_argument("--json", default="src/euzoom/static/skymap.json")
-    ap.add_argument("--dso-extra", help="directory written by scripts/fetch_dso.py (openngc.csv, pgc.csv, aco.csv): also writes skyextra.json next to --json")
+    ap.add_argument("--dso-extra", default="dso", help="directory written by scripts/fetch_dso.py, fetch_clusters.py and make_ebv.py (default dso/, used when it exists): also writes skyextra.json next to --json")
+    ap.add_argument("--releases", default="data/releases.csv", help="tiles of the later data releases, written by scripts/filter_releases.py (default data/releases.csv, used when it exists)")
+    ap.add_argument("--no-dso-extra", action="store_true", help="do not write skyextra.json (skip dso/)")
     ap.add_argument("--pgc-maglim", type=float, default=15.0, help="magnitude limit of the PGC galaxies in skyextra.json")
     a = ap.parse_args()
+    if not os.path.exists(os.path.join(a.constellations, "constellations.lines.json")):
+        raise SystemExit(f"no d3-celestial data in {a.constellations}: git clone https://github.com/ofrohn/d3-celestial into the repository, or give --constellations")
     if a.tiling:
         t = Table.read(a.tiling)
         if "RA1" not in t.colnames:
@@ -602,13 +654,23 @@ def main():
             tiles[p] = [[int(i), round(float(r), 3), round(float(d), 3)] for i, r, d in zip(t["TILE_INDEX"][m], t["RA"][m], t["DEC"][m])]
     ln, nm = constellations(a.constellations)
     base = dsos(a.constellations)
-    if a.dso_extra:
+    if a.dso_extra and not a.no_dso_extra and not os.path.isdir(a.dso_extra):
+        print(f"no {a.dso_extra}/ directory: skyextra.json is not rebuilt (scripts/fetch_dso.py makes it)", file=sys.stderr)
+    if a.dso_extra and not a.no_dso_extra and os.path.isdir(a.dso_extra):
         ex = dso_extra(a.dso_extra, base, a.pgc_maglim)
+        eb, rl = ebv_layer(a.dso_extra), releases_layer(a.releases)
+        if rl:                                                                         # EWS tiles of DR2 / DR3 (filter_releases.py)
+            ex = ex or {"dso": {}, "names": [], "cats": CATS, "credit": ""}
+            ex["releases"] = rl
+        if eb:                                                                         # Planck E(B-V) raster (make_ebv.py); works without any catalogue data
+            ex = ex or {"dso": {}, "names": [], "cats": CATS, "credit": ""}
+            ex["ebv"] = eb
+            ex["credit"] = (ex.get("credit", "") + " " + eb.get("credit", "")).strip()
         if ex:
             xp = os.path.join(os.path.dirname(a.json) or ".", "skyextra.json")
             with open(xp, "w") as f:
                 json.dump(ex, f, separators=(",", ":"))
-            print(f"{sum(map(len, ex['dso'].values()))} extra objects + {ex.get('pgc', {}).get('n', 0)} PGC galaxies + {len(ex['names'])} aliases -> {xp} ({os.path.getsize(xp) / 1e6:.2f} MB)")
+            print(f"{sum(map(len, ex['dso'].values()))} extra objects + {ex.get('pgc', {}).get('n', 0)} PGC galaxies + {len(ex['names'])} aliases{' + E(B-V) map' if 'ebv' in ex else ''}{' + releases ' + '/'.join(ex['releases']['order']) if 'releases' in ex else ''} -> {xp} ({os.path.getsize(xp) / 1e6:.2f} MB)")
     with open(a.json, "w") as f:
         json.dump({"tileSize": 0.5333, "tiles": tiles, "lines": ln, "names": nm, "mw": milky_way(a.constellations), "stars": stars(a.constellations), "dso": base,
                    "credit": "Constellations, stars, deep-sky objects: d3-celestial (BSD-3, Olaf Frohn). Tiles: Euclid DR1 (ESA archive tile table)."}, f, separators=(",", ":"))

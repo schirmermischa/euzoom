@@ -14,3 +14,6 @@ wordpress/euzoom/assets/euzoom.js
 d3-celestial/
 DR1_tile_metadata/
 dso/*.bak
+# large input maps for scripts/filter_releases.py (only data/releases.csv is kept)
+field_all_sky_overview.fits
+*_healpix.fits
