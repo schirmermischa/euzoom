@@ -1161,3 +1161,215 @@ def test_globe_release_layers_dr2_dr3(page):
     pg.locator("input[data-parent=DR2]").uncheck(); pg.locator("input[data-parent=DR2]").click()
     pg.wait_for_function("/No DR2 tile list/.test(document.querySelector('.euz-ghint').textContent)", timeout=3000)
     assert not pg.locator("input[data-parent=DR2]").is_checked()
+
+
+def test_overlays_cds_maps_in_the_field(page):
+    """Overlays panel: field-dependent list from a (mocked) CDS registry, hips2fits cutout placed through the image WCS (the test image is rotated by 15 degrees)."""
+    import io
+    import json
+    import numpy as np
+    from PIL import Image
+    from astropy.wcs import WCS
+    pg, _, info = page
+    pg.evaluate("document.querySelectorAll('.euz-dlg .euz-dx').forEach(b => { if (b.offsetParent) b.click(); })")      # the page is shared: close dialogs left open by earlier tests
+    pg.evaluate("try { sessionStorage.clear(); } catch (e) { }"); pg.evaluate(f"{V}.fit()")
+    moc, cut = [], []
+    recs = {"X-ray": [dict(ID="erosita/dr1/count/024", obs_title="eROSITA-DE DR1 Band 024 (0.2-2.3 keV) Count Image", obs_regime="X-ray", hips_pixel_scale=0.00179, moc_sky_fraction=0.5),
+                      dict(ID="erosita/dr1/exposure/024", obs_title="eROSITA-DE DR1 Band 024 (0.2-2.3 keV) Exposure Image", obs_regime="X-ray", hips_pixel_scale=0.00179, moc_sky_fraction=0.5),
+                      dict(ID="ov-gso/P/BAT/100-150keV", obs_title="Swift/BAT 100-150keV", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
+                      dict(ID="ov-gso/P/BAT/14-20keV", obs_title="Swift/BAT 14-20keV", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
+                      dict(ID="ov-gso/P/BAT/20-24keV", obs_title="Swift/BAT 20-24keV", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
+                      dict(ID="JAXA/P/MAXI/GSC/Image", obs_title="MAXI GSC", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
+                      dict(ID="JAXA/P/MAXI/GSC/Image/forBrightSource", obs_title="MAXI GSC", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
+                      dict(ID="xmm/pn/color", obs_title="XMM PN colour", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=0.02),            # pointed: data in this field
+                      dict(ID="cxc/hips/empty", obs_title="Chandra elsewhere", obs_regime="X-ray", hips_pixel_scale=0.0001, moc_sky_fraction=0.001)],    # pointed: no data here, to be dropped
+            "Radio": [dict(ID="CDS/P/RACS-low", obs_title="RACS low", obs_regime="Radio", hips_pixel_scale=0.0007, moc_sky_fraction=0.8)],
+            "Millimeter": [dict(ID="CDS/P/Planck/R2/HFI/color", obs_title="Planck HFI colour", obs_regime="Millimeter", hips_pixel_scale=0.03, moc_sky_fraction=1.0)],     # FITS cutout fails: falls back to the colour image
+            "Infrared": [dict(ID="CDS/P/Herschel/SPIRE-250", obs_title="Herschel SPIRE 250", obs_regime="Infrared", hips_pixel_scale=0.001, moc_sky_fraction=0.03),
+                         dict(ID="CDS/P/Herschel/color", obs_title="Herschel RGB composition", obs_regime="Infrared", hips_pixel_scale=0.001, hips_tile_format="png jpeg", moc_sky_fraction=0.02),
+                         dict(ID="CDS/P/allWISE/W3", obs_title="WISE W3", obs_regime="Infrared", hips_pixel_scale=0.0003)]}
+    cors = {"Access-Control-Allow-Origin": "*"}
+    def moc_route(route):
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query)
+        moc.append(q)
+        route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(recs[q["obs_regime"][0]]))
+    def hips_route(route):
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query)
+        cut.append(q)
+        W, H = int(q["width"][0]), int(q["height"][0])
+        yy, xx = np.mgrid[0:H, 0:W]
+        g = 1000 * np.exp(-((xx - 0.7 * W) ** 2 + (yy - 0.4 * H) ** 2) / (2 * (0.06 * W) ** 2)) + 1          # one blob, right of and above the centre (row 0 = top)
+        if q["hips"][0] in ("CDS/P/RACS-low", "cxc/hips/empty") or W == H == 128 and q["hips"][0] == "erosita/dr1/count/024":    # no data at all / data only in the right half of the field
+            g = np.full((H, W), np.nan) if q["hips"][0] in ("CDS/P/RACS-low", "cxc/hips/empty") else np.where(xx >= W / 2, g, np.nan)
+        if q["format"][0] == "png":                                                                              # a colour composite: reddish blob on black, no data (black) in the left half of the field
+            rgb = np.zeros((H, W, 3), dtype="uint8"); m = np.nan_to_num(g > 20) & (xx >= (W / 2 if W == H == 128 else 0)); rgb[m] = (200, 60, 60)
+            b2 = io.BytesIO(); Image.fromarray(rgb, "RGB").save(b2, "PNG")
+            return route.fulfill(status=200, headers=cors, content_type="image/png", body=b2.getvalue())
+        if q["hips"][0] == "CDS/P/Planck/R2/HFI/color":
+            return route.fulfill(status=500, headers=cors, body="no FITS for this HiPS")
+        from astropy.io import fits
+        buf = io.BytesIO(); fits.PrimaryHDU(g[::-1].astype("float32")).writeto(buf)                              # FITS: row 0 = south
+        route.fulfill(status=200, headers=cors, content_type="application/fits", body=buf.getvalue())
+    pg.route("**/MocServer/**", moc_route); pg.route("**/hips2fits*", hips_route)
+    try:
+        assert pg.locator(".euz-ov").count() == 0 and not moc                                                  # nothing is requested until the button is used
+        pg.locator(".euz-btn[aria-label^=Overlays]").click()
+        pg.wait_for_function("document.querySelectorAll('.euz-ovr').length === 11", timeout=5000)               # exposure map and the WISE map are dropped
+        assert {m["obs_regime"][0] for m in moc} == {"X-ray", "Radio", "Millimeter", "Infrared"} and all(m["dataproduct_type"] == ["image"] for m in moc)
+        assert pg.locator(".euz-ovtg").evaluate_all("els => els.map(e => e.textContent.replace(/^\\S+\\s/, ''))") == ["X-ray (7)", "Sub-mm / far-IR (3)", "Radio (1)"]
+        assert "11 maps" in pg.locator(".euz-ovm").text_content()
+        # three stacked sections, each with its own slider in a header outside the scrolling list; defaults: contours 100 %
+        assert pg.locator(".euz-ovp").count() == 3 and pg.locator(".euz-ovsl").count() == 3 and pg.locator(".euz-ovl .euz-ovsl").count() == 0
+        assert pg.locator(".euz-ovsl").evaluate_all("els => els.map(e => +e.value)") == [1, 1, 1]
+        assert pg.locator(".euz-ovl").evaluate_all("els => els.map(e => getComputedStyle(e).display)") == ["none", "none", "none"]            # the three menus start folded
+        pg.locator(".euz-ovtg").first.click()
+        assert pg.locator(".euz-ovl").first.is_visible()
+        xr = pg.locator(".euz-ovp").first.locator(".euz-ovr label").evaluate_all("els => els.map(e => e.textContent)")                                # Swift/BAT by energy, the two MAXI maps told apart
+        assert [t for t in xr if "BAT" in t] == ["Swift/BAT 14-20keV", "Swift/BAT 20-24keV", "Swift/BAT 100-150keV"], xr
+        assert [t for t in xr if "MAXI" in t] == ["MAXI GSC \u00b7 JAXA/P/MAXI/GSC/Image", "MAXI GSC \u00b7 JAXA/P/MAXI/GSC/Image/forBrightSource"], xr
+        # only the maps that cover a small part of the sky were checked, with a 32 x 32 cutout of the whole image each (three at a time); the one without data is gone
+        pr = [c for c in cut if c["width"] == ["32"]]
+        assert sorted(c["hips"][0] for c in pr) == ["CDS/P/Herschel/SPIRE-250", "CDS/P/Herschel/color", "cxc/hips/empty", "xmm/pn/color"], pr
+        assert pg.locator("input[data-ov='cxc/hips/empty']").count() == 0 and pg.locator("input[data-ov='xmm/pn/color']").count() == 1
+        n = len(moc)
+        pg.evaluate(f"{V}.view.s *= 1.01; {V}._queueCatalogs(0)"); pg.wait_for_timeout(1000)
+        assert len(moc) == n                                                                                    # the list still covers the view: no new registry query
+        pg.locator("input[data-ov='erosita/dr1/count/024']").check()
+        pg.wait_for_function(f"{V}.ov.layers['erosita/dr1/count/024'].state === 'ok' && {V}.ov.layers['erosita/dr1/count/024'].cut", timeout=5000)
+        ov0, q = cut[-2], cut[-1]                                                                               # the coverage of the whole image first, then the view
+        assert int(ov0["width"][0]) == int(ov0["height"][0]) == 128 and q["format"] == ["fits"]
+        fr = pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].ovw.frac")
+        assert 0.4 < fr < 0.6, fr                                                                               # the right half of the field has data
+        assert re.search(r"covers 5\d% of the field", pg.locator(".euz-ovr:has(input[data-ov='erosita/dr1/count/024']) .euz-ovt").text_content())
+        # the covered part is shown in the navigator for two seconds
+        assert pg.locator(".euz-nav").is_visible() and pg.locator(".euz-navc").is_visible()
+        assert pg.evaluate("(() => { const c = document.querySelector('.euz-navc'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (c.width * c.height); })()") > 0.2
+        pg.wait_for_function("getComputedStyle(document.querySelector('.euz-navc')).display === 'none'", timeout=4000)
+        # a map without any data in the field says so and fetches no cutout of the view
+        pg.locator(".euz-ovtg").nth(2).click()
+        pg.locator("input[data-ov='CDS/P/RACS-low']").check()
+        pg.wait_for_function(f"/no data in this field/.test(document.querySelector(\".euz-ovr:has(input[data-ov='CDS/P/RACS-low']) .euz-ovt\").textContent)", timeout=5000)
+        assert len([c for c in cut if c["hips"] == ["CDS/P/RACS-low"]]) == 1
+        pg.locator("input[data-ov='CDS/P/RACS-low']").uncheck(); pg.locator(".euz-ovtg").nth(2).click()
+        q = [c for c in cut if c["hips"] == ["erosita/dr1/count/024"]][-1]
+        assert q["hips"] == ["erosita/dr1/count/024"] and q["projection"] == ["TAN"]
+        W, H, F = int(q["width"][0]), int(q["height"][0]), float(q["fov"][0])
+        # where the blob must land: cutout WCS (TAN, north up, east left) -> sky -> image WCS (independent of the viewer's own code, through astropy)
+        s = F / max(W, H)
+        wc = WCS(naxis=2); wc.wcs.ctype = ["RA---TAN", "DEC--TAN"]; wc.wcs.crval = [float(q["ra"][0]), float(q["dec"][0])]; wc.wcs.crpix = [W / 2 + 0.5, H / 2 + 0.5]; wc.wcs.cdelt = [-s, s]
+        sky = wc.wcs_pix2world([[0.7 * W + 1 - 0.5, H - 0.4 * H + 0.5 - 0.5]], 1)[0]                          # 0-based pixel centre (0.7 W - 0.5, 0.4 H - 0.5) from the top
+        wi = WCS(info["wcs"]) if isinstance(info.get("wcs"), dict) else WCS(naxis=2)
+        px = wi.wcs_world2pix([sky], 0)[0]
+        ex, ey = px[0] + 0.5, info["height"] - px[1] - 0.5
+        c = pg.evaluate(f"""(() => {{ const c = {V}.ov.layers['erosita/dr1/count/024'].cut; const a = Array.from(c.contours[3]).filter(Number.isFinite); let sx = 0, sy = 0, n = 0;
+            for (let i = 0; i + 1 < a.length; i += 2) {{ sx += a[i]; sy += a[i + 1]; n++; }} return [sx / n, sy / n, c.contours.map(x => x.length)]; }})()""")
+        tol = 3 * s * 3600 / 0.1                                                                                # three cutout pixels, in image pixels
+        assert c[2][3] > 0 and all(x > 0 for x in c[2]), c
+        assert abs(c[0] - ex) < tol and abs(c[1] - ey) < tol, (c[:2], ex, ey, tol)
+        # contour levels: automatic, fixed for the whole field (the same after a new cutout at another zoom), editable; the status bar shows the value under the cursor
+        lvi = pg.locator(".euz-ovr:has(input[data-ov='erosita/dr1/count/024']) .euz-ovlv")
+        assert lvi.is_visible()
+        auto = [float(x) for x in lvi.input_value().split(",")]
+        assert len(auto) == 4 and auto == sorted(auto) and len(set(auto)) == 4, auto
+        pg.evaluate(f"{{const e = {V}, l = e.ov.layers['erosita/dr1/count/024']; e.view.s *= 6; l.cut = null; l.state = 'idle'; e._ovFetch(l); }}")
+        pg.wait_for_function(f"{V}.ov.layers['erosita/dr1/count/024'].state === 'ok' && {V}.ov.layers['erosita/dr1/count/024'].cut", timeout=5000)
+        assert [float(x) for x in lvi.input_value().split(",")] == auto                                          # zoomed in: same levels
+        pg.evaluate(f"{V}.fit()")
+        pg.evaluate(f"{{const e = {V}, l = e.ov.layers['erosita/dr1/count/024']; l.cut = null; l.state = 'idle'; e._ovFetch(l); }}")
+        pg.wait_for_function(f"{V}.ov.layers['erosita/dr1/count/024'].cut && {V}.ov.layers['erosita/dr1/count/024'].state === 'ok'", timeout=5000)
+        lvi.fill("2, 5"); lvi.dispatch_event("change")
+        assert pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].cut.contours.length") == 2 and pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].levels") == [2, 5]
+        lvi.fill(""); lvi.dispatch_event("change")
+        assert pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].cut.contours.length") == 4
+        bb = pg.locator(".euz-canvas, canvas").first.bounding_box()
+        scr = pg.evaluate(f"{V}.toScr({ex}, {ey})"); cb = pg.evaluate(f"(() => {{ const r = {V}.canvas.getBoundingClientRect(); return [r.left, r.top]; }})()")
+        pg.mouse.move(cb[0] + scr[0], cb[1] + scr[1])
+        pg.wait_for_function("/eROSITA-DE DR1 Band[^|]*: [0-9.]+/.test(document.querySelector('.euz-readout').textContent)", timeout=3000)
+        # colour style: the blob shows on the canvas
+        sel = ".euz-ovr:has(input[data-ov='erosita/dr1/count/024']) select"
+        pg.select_option(sel, "colour")
+        assert pg.locator(".euz-ovsl[data-group=xray]").evaluate("e => +e.value") == 0.4                         # a colour map starts at 40 % (slider untouched)
+        pg.locator(".euz-ovsl[data-group=xray]").evaluate("e => { e.value = 0.9; e.dispatchEvent(new Event('input')); }")
+        pg.select_option(sel, "contour"); pg.select_option(sel, "colour")
+        assert pg.locator(".euz-ovsl[data-group=xray]").evaluate("e => +e.value") == 0.9                         # once moved, the slider is the user's
+        def canvas_at(on):
+            return pg.evaluate(f"""(() => {{ const e = {V}; e.ov.layers['erosita/dr1/count/024'].on = {str(on).lower()}; const p = e.toScr({ex}, {ey}); e._render();
+                const d = e.ctx.getImageData(Math.round(p[0] * e.dpr), Math.round(p[1] * e.dpr), 1, 1).data; return d[0] + d[1] + d[2]; }})()""")
+        assert canvas_at(True) > canvas_at(False) + 60
+        pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].on = true")
+        # a menu can be dragged over the image, and a click on its title still folds it
+        rad = pg.locator(".euz-ovtg").nth(2); bx = rad.bounding_box()
+        assert pg.locator(".euz-ovl").nth(2).evaluate("e => getComputedStyle(e).display") == "none"
+        pg.mouse.move(bx["x"] + 8, bx["y"] + bx["height"] / 2); pg.mouse.down(); pg.mouse.move(bx["x"] + 150, bx["y"] + 120, steps=4); pg.mouse.move(bx["x"] + 408, bx["y"] + 260, steps=4); pg.mouse.up()
+        fl = pg.locator(".euz-ovfloat"); assert fl.count() == 1
+        fb = fl.bounding_box(); assert abs(fb["x"] - (bx["x"] - 10 + 400)) < 40 and fb["y"] > bx["y"] + 100, (fb, bx)
+        assert pg.locator(".euz-ovl").nth(2).evaluate("e => getComputedStyle(e).display") == "none"             # not folded or unfolded by the drag
+        # the whole card can be grabbed (here: its padding), not only the title
+        sub = pg.locator(".euz-ovp").nth(1); sb = sub.bounding_box()
+        pg.mouse.move(sb["x"] + 3, sb["y"] + 3); pg.mouse.down(); pg.mouse.move(sb["x"] + 200, sb["y"] + 100, steps=4); pg.mouse.move(sb["x"] + 330, sb["y"] + 40, steps=4); pg.mouse.up()
+        assert pg.locator(".euz-ovfloat").count() == 2 and pg.locator(".euz-ovfloat:has(.euz-ovsl[data-group=submm]) .euz-ovl").evaluate("e => getComputedStyle(e).display") == "none"           # moved, fold state unchanged
+        # colour composites (PNG) and the fall-back to a colour image when the FITS cutout fails
+        pg.wait_for_timeout(150)                                                                                 # (a click right after a drag is swallowed on purpose)
+        pg.locator(".euz-ovfloat:has(.euz-ovsl[data-group=submm]) .euz-ovtg").click()                            # unfold the (moved) sub-mm menu
+        pg.locator("input[data-ov='CDS/P/Herschel/color']").check()
+        pg.wait_for_function(f"{V}.ov.layers['CDS/P/Herschel/color'].state === 'ok' && {V}.ov.layers['CDS/P/Herschel/color'].cut", timeout=5000)
+        hq = [c for c in cut if c["hips"] == ["CDS/P/Herschel/color"]]; assert hq and all(c["format"] == ["png"] for c in hq)      # no FITS request for a composite
+        assert pg.evaluate(f"{V}.ov.layers['CDS/P/Herschel/color'].rgb") and not pg.locator(".euz-ovr:has(input[data-ov='CDS/P/Herschel/color']) select").is_visible()
+        assert pg.locator(".euz-ovsl[data-group=submm]").evaluate("e => +e.value") == 0.4
+        hp = pg.evaluate(f"{V}.toScr({ex}, {ey})")
+        def blob():
+            return pg.evaluate(f"""(() => {{ const e = {V}; e._render(); const p = e.toScr({ex}, {ey}); const d = e.ctx.getImageData(Math.round(p[0] * e.dpr), Math.round(p[1] * e.dpr), 1, 1).data; return [d[0], d[1], d[2]]; }})()""")
+        pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].on = false")
+        on = blob(); pg.evaluate(f"{V}.ov.layers['CDS/P/Herschel/color'].on = false"); off = blob(); pg.evaluate(f"{V}.ov.layers['CDS/P/Herschel/color'].on = true")
+        assert on[0] - off[0] > 20 and on[0] - off[0] > on[1] - off[1] + 10, (on, off)                           # reddish composite on top of the image
+        pg.locator("input[data-ov='CDS/P/Planck/R2/HFI/color']").check()
+        pg.wait_for_function(f"{V}.ov.layers['CDS/P/Planck/R2/HFI/color'].state === 'ok' && {V}.ov.layers['CDS/P/Planck/R2/HFI/color'].rgb", timeout=5000)
+        assert [c["format"][0] for c in cut if c["hips"] == ["CDS/P/Planck/R2/HFI/color"]][:2] == ["fits", "png"]
+        pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].on = true")
+        # the button is a toggle: closing the menus keeps the overlays on the image, and nothing is queried from the registry any more
+        btn = pg.locator(".euz-btn[aria-label^=Overlays]")
+        assert "euz-act" in btn.get_attribute("class")
+        btn.click()
+        assert "euz-act" not in btn.get_attribute("class") and not pg.locator(".euz-ovh").is_visible() and not pg.locator(".euz-ovfloat").evaluate_all("els => els.some(e => e.offsetParent)")
+        assert canvas_at(True) > canvas_at(False) + 60
+        pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].on = true")
+        n2 = len(moc); pg.evaluate(f"{V}.view.s *= 3; {V}._queueCatalogs(0)"); pg.wait_for_timeout(1200)
+        assert len(moc) == n2 and not pg.errors, pg.errors
+        btn.click(); pg.locator(".euz-ovclr").click()                                                          # Clear: every overlay off
+        assert pg.evaluate(f"Object.values({V}.ov.layers).every(l => !l.on)") and not pg.locator("input[data-ov]:checked").count()
+    finally:
+        pg.unroute("**/MocServer/**"); pg.unroute("**/hips2fits*")
+        pg.evaluate(f"{{const e = {V}; if (e.ov && e.ov.on) e._ovToggle(); if (e.ov) e.ov = {{on: false, q: null, recs: [], layers: {{}}, alpha: {{xray: 1, submm: 1, radio: 1}}, touched: {{}}, fold: {{}}, pos: {{}}, msg: '', timer: null}}; e.fit(); }}")
+
+
+def test_overlays_cds_unreachable(page):
+    pg, _, _ = page
+    pg.evaluate(f"{V}.fit()")
+    pg.route("**/MocServer/**", lambda r: r.abort())
+    try:
+        pg.evaluate(f"{{const e = {V}; e.ov.q = null; if (!e.ov.on) e._ovToggle(); else e._ovQuery(true); }}")
+        pg.wait_for_function("/not reachable/.test(document.querySelector('.euz-ovm').textContent)", timeout=5000)
+    finally:
+        pg.unroute("**/MocServer/**")
+        pg.evaluate(f"{{const e = {V}; if (e.ov.on) e._ovToggle(); e.fit(); }}")
+
+
+def test_overlays_prefetch_in_the_background(page):
+    """data-overlays-prefetch: the registry is asked shortly after loading, without opening the menus; opening them later does not ask again."""
+    import json
+    pg, _, _ = page
+    moc = []
+    def moc_route(route):
+        moc.append(route.request.url)
+        route.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body=json.dumps([]))
+    pg.route("**/MocServer/**", moc_route)
+    try:
+        pg.evaluate(f"{{const e = {V}; if (e.ov && e.ov.on) e._ovToggle(); e.opts.overlaysPrefetch = true; e._ovInit(); }}")
+        assert not moc
+        pg.wait_for_function(f"{V}.ov.q && !{V}.ov.q.err", timeout=6000); pg.wait_for_timeout(500)
+        assert len(moc) == 4 and not pg.evaluate(f"{V}.ov.on")                                                  # one request per regime, nothing opened
+        pg.locator(".euz-btn[aria-label^=Overlays]").click(); pg.wait_for_timeout(300)
+        assert len(moc) == 4 and "No maps found" in pg.locator(".euz-ovm").text_content()                       # the prefetched answer is used
+    finally:
+        pg.unroute("**/MocServer/**")
+        pg.evaluate(f"{{const e = {V}; if (e.ov && e.ov.on) e._ovToggle(); e.opts.overlaysPrefetch = false; e._ovInit(); e.fit(); }}")

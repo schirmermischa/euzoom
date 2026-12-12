@@ -331,6 +331,7 @@
     this.fsBtn = btn('⛶', 'Fullscreen', function () { self.toggleFullscreen(); });
     if (!box.requestFullscreen) this.fsBtn.style.display = 'none';           // iPhone Safari has no element fullscreen
     this.tblBtn = btn('☷', 'Table of objects (SIMBAD / NED)', function () { self._openTable(); }); this.tblBtn.style.display = 'none';
+    this.ovBtn = btn('\u25ce', 'Overlays: X-ray, sub-mm and radio maps that cover this field (from the CDS)', function () { self._ovToggle(); }); this.ovBtn.style.display = 'none';
     this.globeBtn = btn('\ud83c\udf10', 'Sky map: constellations and the DR1 tiling', function () { self._globeOpen(); }); this.globeBtn.style.display = 'none';
     this.side = el('div', 'euz-side', box);                  // magnifier above the catalogue selection, both the same width
     this.magWrap = el('div', 'euz-mag', this.side); this.magCv = el('canvas', '', this.magWrap); this.magCtx = this.magCv.getContext('2d');
@@ -358,6 +359,7 @@
       });
       if (Object.keys(this.cats).length) this.tblBtn.style.display = '';
       if (this.opts.skymap !== 'none') this.globeBtn.style.display = '';
+      if (this.opts.overlays !== false) this._ovInit();
     } else this.catBox.style.display = 'none';
     this._resize();
     this.fit();
@@ -483,6 +485,7 @@
     this._drawTiles(z, x0, y0, x1, y1, need, false);
     need.sort(function (a, b) { return (Math.abs(a.x - cxT) + Math.abs(a.y - cyT)) - (Math.abs(b.x - cxT) + Math.abs(b.y - cyT)); });
     this.pending = need; this._pump(); this._evict();
+    this._ovDraw(ctx);
     this._drawCats(ctx);
     this._drawScale();
     this._readout();
@@ -567,10 +570,431 @@
 
   P._queueCatalogs = function (delay) {
     var self = this; if (!this.wcs) return;
+    this._ovQueue();
     clearTimeout(this._cq); this._cq = setTimeout(function () {
       Object.keys(self.cats).forEach(function (n) { if (self.cats[n].on) self._fetchCat(n); });
       if (self._td && self._td.visible()) self._tableUpdate();
     }, delay == null ? 450 : delay);
+  };
+
+  // ---- Overlays: X-ray, sub-mm and radio maps (CDS HiPS) that cover the field ---------------------------------------------------------------------
+  // The CDS MocServer lists the HiPS maps whose coverage includes the view; a ticked map is fetched as a grey PNG cutout from hips2fits (TAN, north up, covering the view)
+  // and drawn as contours or in colour, placed through the image's own WCS. Nothing is requested until the button is used.
+  var OV_GROUPS = [['xray', 'X-ray', '#3fd7ff', ['X-ray']], ['submm', 'Sub-mm / far-IR', '#ffd24a', ['Millimeter', 'Infrared']], ['radio', 'Radio', '#ff7a6a', ['Radio']]];
+  var OV_SUBMM = /herschel|spire|pacs|scuba|planck|\bact\b|\bspt\b|sub-?mm|alma|apex|atlasgal|laboca/i;
+  var OV_RAMP = { xray: [[0, 0, 0, 0], [.35, 40, 30, 170], [.65, 200, 50, 130], [.85, 250, 160, 40], [1, 255, 250, 220]], submm: [[0, 0, 0, 0], [.4, 20, 110, 70], [.75, 170, 210, 50], [1, 255, 255, 200]], radio: [[0, 0, 0, 0], [.4, 150, 30, 30], [.75, 250, 130, 40], [1, 255, 240, 170]] };
+  var OV_LEVELS = [70, 110, 150, 190];
+  function ovGroup(rec) {
+    var rg = [].concat(rec.obs_regime || []).join(' '), tx = (rec.ID || '') + ' ' + (rec.obs_title || '');
+    if (/x-?ray/i.test(rg)) return 'xray';
+    if (/radio/i.test(rg)) return 'radio';
+    if (/millimeter|submillimeter/i.test(rg)) return 'submm';
+    if (/infrared/i.test(rg) && OV_SUBMM.test(tx)) return 'submm';
+    return null;
+  }
+  function ovRamp(grp, v) {                                   // v 0..1 -> [r, g, b]
+    var s = OV_RAMP[grp], i = 1; while (i < s.length - 1 && v > s[i][0]) i++;
+    var a = s[i - 1], b = s[i], f = Math.min(1, Math.max(0, (v - a[0]) / (b[0] - a[0])));
+    return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f];
+  }
+  function ovSegments(g, W, H, lv, out) {                     // marching squares on a W x H grid (pixel centres at i + 0.5): flat [x1, y1, x2, y2, ...]
+    for (var j = 0; j < H - 1; j++) for (var i = 0; i < W - 1; i++) {
+      var a = g[j * W + i], b = g[j * W + i + 1], c = g[(j + 1) * W + i + 1], d = g[(j + 1) * W + i];
+      var k = (a >= lv ? 1 : 0) | (b >= lv ? 2 : 0) | (c >= lv ? 4 : 0) | (d >= lv ? 8 : 0);
+      if (k === 0 || k === 15) continue;
+      var T = [i + 0.5 + (lv - a) / (b - a), j + 0.5], R = [i + 1.5, j + 0.5 + (lv - b) / (c - b)], B = [i + 0.5 + (lv - d) / (c - d), j + 1.5], L = [i + 0.5, j + 0.5 + (lv - a) / (d - a)];
+      var pr = { 1: [L, T], 2: [T, R], 3: [L, R], 4: [R, B], 5: [L, T, R, B], 6: [T, B], 7: [L, B], 8: [L, B], 9: [T, B], 10: [T, R, L, B], 11: [R, B], 12: [L, R], 13: [T, R], 14: [L, T] }[k];
+      for (var q = 0; q < pr.length; q += 2) out.push(pr[q][0], pr[q][1], pr[q + 1][0], pr[q + 1][1]);
+    }
+  }
+  function ovBlur(g, W, H, r) {                               // two box-blur passes of radius r (separable)
+    var t = new Float32Array(g.length), x, y, k, s, n;
+    for (var pass = 0; pass < 2; pass++) {
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) { s = 0; n = 0; for (k = -r; k <= r; k++) if (x + k >= 0 && x + k < W) { s += g[y * W + x + k]; n++; } t[y * W + x] = s / n; }
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) { s = 0; n = 0; for (k = -r; k <= r; k++) if (y + k >= 0 && y + k < H) { s += t[(y + k) * W + x]; n++; } g[y * W + x] = s / n; }
+    }
+  }
+  P._ovInit = function () { this.ov = { on: false, q: null, recs: [], layers: {}, alpha: { xray: 1, submm: 1, radio: 1 }, touched: {}, fold: { xray: true, submm: true, radio: true }, pos: {}, probe: {}, msg: '', timer: null }; this.ovBtn.style.display = '';  var self = this; if (this.opts.overlaysPrefetch) setTimeout(function () { if (!self.ov.q) self._ovQuery(false); }, 1500); };
+  P._ovToggle = function () {
+    var self = this, o = this.ov; if (!o) return;
+    if (!this.ovPanel) {
+      var p = this.ovPanel = el('div', 'euz-ov', this.box), hd = this.ovHead = el('div', 'euz-ovh', p), top = el('div', 'euz-ovt1', hd);
+      el('span', '', top, 'Overlays');
+      var cl = el('button', 'euz-ovclr', top, 'Clear'); cl.type = 'button'; cl.title = 'Switch every overlay off';
+      cl.addEventListener('click', function () { self._ovClear(); });
+      var x = el('button', 'euz-dx', top, '✕'); x.type = 'button'; x.title = 'Close the menus (the overlays stay)'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', function () { self._ovToggle(); });
+      this.ovMsg = el('div', 'euz-ovm', hd);
+      this._ovCard(hd, top, 'head');
+    }
+    o.on = !o.on; this._ovShow(); this.ovBtn.classList.toggle('euz-act', o.on);
+    if (o.on) { this._ovQuery(false); if (o.recs.length) { this._ovCount(); this._ovRender(); } else this._ovMsg(); } else this._draw();
+  };
+  P._ovShow = function () {                                       // the menus (cards) are shown or hidden together, wherever they were dragged to
+    var on = this.ov.on; this.ovPanel.style.display = on ? '' : 'none';
+    [].forEach.call(this.box.querySelectorAll('.euz-ovfloat'), function (c) { c.style.display = on ? '' : 'none'; });
+  };
+  P._ovClear = function () {
+    var self = this, o = this.ov;
+    Object.keys(o.layers).forEach(function (k) { var ly = o.layers[k]; if (!ly.on) return; ly.on = false; ly.tok++; self._ovLayerMsg(ly); if (ly.cbEl) ly.cbEl.checked = false; });
+    this._draw();
+  };
+  // a card (menu) is dragged by its title bar; once moved it floats over the image and keeps its place when the list is rebuilt
+  P._ovCard = function (card, grip, key) {
+    var self = this, o = this.ov;
+    ['wheel', 'mousedown', 'pointerdown', 'dblclick', 'contextmenu'].forEach(function (ev) { card.addEventListener(ev, function (e) { e.stopPropagation(); }); });
+    card.style.touchAction = 'none';
+    function place(x, y) { card.style.left = x + 'px'; card.style.top = y + 'px'; }
+    function float() { if (card.parentNode !== self.box) self.box.appendChild(card); card.classList.add('euz-ovfloat'); }
+    if (o.pos[key]) { float(); place(o.pos[key][0], o.pos[key][1]); }
+    card.addEventListener('pointerdown', function (e) {                                       // the whole card is a handle, except its controls and the list
+      if (e.button !== 0 || (e.target.closest && e.target.closest('input,select,label,.euz-ovl,button:not(.euz-ovtg)'))) return;
+      var br = self.box.getBoundingClientRect(), cr = card.getBoundingClientRect(), dx = e.clientX - cr.left, dy = e.clientY - cr.top, x0 = e.clientX, y0 = e.clientY, moved = false, w = cr.width;
+      function mv(ev) {
+        if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;                 // a click on the title still folds the list
+        if (!moved) { moved = true; float(); card.style.width = w + 'px'; }
+        var x = Math.min(Math.max(0, br.width - w), Math.max(0, ev.clientX - br.left - dx)), y = Math.min(Math.max(0, br.height - 40), Math.max(0, ev.clientY - br.top - dy));
+        place(x, y); o.pos[key] = [x, y];
+      }
+      function up() {
+        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+        if (moved) { var h = function (ev) { ev.stopPropagation(); ev.preventDefault(); }; card.addEventListener('click', h, true); setTimeout(function () { card.removeEventListener('click', h, true); }, 60); }      // no fold after a drag
+      }
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+    });
+  };
+  P._ovMsg = function (t) { if (t !== undefined) this.ov.msg = t; if (this.ovMsg) this.ovMsg.textContent = this.ov.msg; };
+  P._ovQueue = function () {
+    var self = this, o = this.ov; if (!o) return;
+    var any = Object.keys(o.layers).some(function (k) { return o.layers[k].on; }); if (!o.on && !any) return;
+    clearTimeout(o.timer); o.timer = setTimeout(function () { if (o.on) self._ovQuery(false); self._ovFetchAll(); }, 700);
+  };
+  // the list is for the whole image (not the current view), so panning and zooming never repeat the query
+  P._ovQuery = function (force) {
+    var self = this, o = this.ov, q = o.q;
+    if (!force && q && !q.err) return;
+    if (q && q.abort) q.abort.abort();
+    var ce = this.imgToWorld(this.W / 2, this.H / 2), nq = { ra: ce[0], dec: ce[1], rad: Math.max(Math.hypot(this.W, this.H) / 2 * this.wcs.pixelScaleArcsec / 3600 * 1.02, 0.02), abort: root.AbortController ? new AbortController() : null };
+    o.q = nq; this._ovMsg('Searching the CDS registry…');
+    var base = this.opts.cdsMoc || 'https://alasky.cds.unistra.fr/MocServer/query';
+    var regs = [].concat.apply([], OV_GROUPS.map(function (g) { return g[3]; }));
+    Promise.all(regs.map(function (rg) {
+      var url = base + '?RA=' + nq.ra.toFixed(5) + '&DEC=' + nq.dec.toFixed(5) + '&SR=' + nq.rad.toFixed(4) + '&dataproduct_type=image&hips_service_url=*&obs_regime=' + encodeURIComponent(rg) +
+        '&fields=ID,obs_title,obs_regime,hips_pixel_scale,obs_description,hips_tile_format,moc_sky_fraction&fmt=json&get=record';
+      return fetch(url, nq.abort ? { signal: nq.abort.signal } : undefined).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    })).then(function (arrs) {
+      if (o.q !== nq) return;
+      var seen = {}, recs = [];
+      [].concat.apply([], arrs).forEach(function (r) {
+        var grp = ovGroup(r); if (!grp || !r.ID || seen[r.ID] || /exposure|\/exp(\/|$)|_exp\b/i.test(r.ID + ' ' + (r.obs_title || ''))) return;
+        var fr = parseFloat([].concat(r.moc_sky_fraction === undefined ? '' : r.moc_sky_fraction)[0]);
+        seen[r.ID] = 1; recs.push({ id: r.ID, title: [].concat(r.obs_title || r.ID)[0], grp: grp, ps: +[].concat(r.hips_pixel_scale || 0.002)[0] || 0.002, desc: String([].concat(r.obs_description || '')[0] || ''),
+          rgb: !!r.hips_tile_format && !/fits/i.test([].concat(r.hips_tile_format).join(' ')), frac: isFinite(fr) ? fr : null });
+      });
+      o.recs = recs; self._ovProbeStart(); self._ovCount(); self._ovRender();
+    }).catch(function (e) {
+      if (o.q !== nq || (e && e.name === 'AbortError')) return;
+      nq.err = true; self._ovMsg('CDS is not reachable (' + ((e && e.message) || e) + ')');
+    });
+  };
+  // maps that cover a large part of the sky (eROSITA, ROSAT, Planck, NVSS, ...) are listed as they are; the others (pointed observations, small surveys) are listed only when a small
+  // cutout of the whole image really holds data. At most three requests run at a time, each is a few kB; results are remembered for the session.
+  var OV_WIDE = 0.4;
+  function ovWide(r) { return r.frac !== null && r.frac >= OV_WIDE; }
+  P._ovShown = function (r) { var o = this.ov, st = o.probe[r.id], ly = o.layers[r.id]; return ovWide(r) || st === 'yes' || st === 'err' || !!(ly && ly.on); };
+  P._ovCount = function () {
+    var self = this, o = this.ov, n = o.recs.filter(function (r) { return self._ovShown(r); }).length, pend = o.recs.filter(function (r) { return !ovWide(r) && o.probe[r.id] === 'pending'; }).length;
+    this._ovMsg(pend ? 'Checking ' + pend + ' more maps for data in this field… (' + n + ' listed)' : n ? n + ' maps cover this field' : 'No maps found for this field');
+  };
+  P._ovProbeStart = function () {
+    var self = this, o = this.ov, ce = this.imgToWorld(this.W / 2, this.H / 2), F = Math.hypot(this.W, this.H) * this.wcs.pixelScaleArcsec / 3600 * 1.05, todo = [], run = 0, tick = null;
+    o.recs.forEach(function (r) {
+      if (ovWide(r) || o.probe[r.id]) return;
+      var key = 'euz-ovp|' + r.id + '|' + ce[0].toFixed(2) + ',' + ce[1].toFixed(2), v = null;
+      try { v = root.sessionStorage.getItem(key); } catch (e) { v = null; }
+      if (v === 'yes' || v === 'no') { o.probe[r.id] = v; return; }
+      o.probe[r.id] = 'pending'; todo.push([r, key]);
+    });
+    function later() { clearTimeout(tick); tick = setTimeout(function () { var a = document.activeElement; if (a && a.classList && a.classList.contains('euz-ovlv')) { later(); return; } self._ovCount(); self._ovRender(); }, 250); }
+    function next() {
+      while (run < 3 && todo.length) {
+        (function (it) {
+          var r = it[0], ps = { id: r.id, rgb: r.rgb, tok: 0, grp: r.grp }; run++;
+          ovLoad(self, ps, 0, 32, 32, F, ce[0], ce[1]).then(function (f) {
+            o.probe[r.id] = f && ovGrey(f).nc > 0 ? 'yes' : 'no'; r.rgb = ps.rgb;
+            try { root.sessionStorage.setItem(it[1], o.probe[r.id]); } catch (e) { /* storage off */ }
+          }).catch(function () { o.probe[r.id] = 'err'; }).then(function () { run--; later(); next(); });
+        })(todo.shift());
+      }
+    }
+    if (todo.length) next();
+  };
+  // listing order: instrument families (finest pixels first), inside a family by energy / wavelength band
+  function ovBand(t) { var m = /(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*(kev|mev|gev|tev)/i.exec(t); return m ? +m[1] * { kev: 1, mev: 1e3, gev: 1e6, tev: 1e9 }[m[3].toLowerCase()] : null; }
+  function ovFamily(t) { return t.replace(/\d+(?:\.\d+)?\s*-\s*\d+(?:\.\d+)?\s*(kev|mev|gev|tev)/i, '').replace(/[\s\-–]+$/, '').replace(/\s+/g, ' ').toLowerCase(); }
+  function ovSort(rows) {
+    var best = {}; rows.forEach(function (r) { var f = ovFamily(r.title); best[f] = Math.min(best[f] === undefined ? Infinity : best[f], r.ps); });
+    return rows.slice().sort(function (a, b) {
+      var fa = ovFamily(a.title), fb = ovFamily(b.title);
+      if (fa !== fb) return best[fa] - best[fb] || (fa < fb ? -1 : 1);
+      var ea = ovBand(a.title), eb = ovBand(b.title);
+      return ea !== null && eb !== null && ea !== eb ? ea - eb : a.ps - b.ps || (a.title < b.title ? -1 : a.title > b.title ? 1 : a.id < b.id ? -1 : 1);
+    });
+  }
+  P._ovRender = function () {
+    var self = this, o = this.ov, P = this.ovPanel; if (!P) return;
+    [].slice.call(this.box.querySelectorAll('.euz-ovp')).forEach(function (n) { n.parentNode.removeChild(n); });
+    OV_GROUPS.forEach(function (G) {
+      var rows = ovSort(o.recs.filter(function (r) { return r.grp === G[0] && self._ovShown(r); })); if (!rows.length) return;
+      var sec = el('div', 'euz-ovp', P), hd = el('div', 'euz-ovg', sec), tg = el('button', 'euz-ovtg', hd), L = el('div', 'euz-ovl', sec);
+      var gr = el('span', 'euz-ovgr', hd, '\u22ee\u22ee'); gr.title = 'Drag to move this menu'; hd.insertBefore(gr, tg);
+      tg.type = 'button'; tg.style.color = G[2]; tg.title = 'Show or hide the list';
+      var fold = function () { tg.textContent = (o.fold[G[0]] ? '▸ ' : '▾ ') + G[1] + ' (' + rows.length + ')'; L.style.display = o.fold[G[0]] ? 'none' : ''; };
+      fold(); tg.addEventListener('click', function () { o.fold[G[0]] = !o.fold[G[0]]; fold(); });
+      var sl = el('input', 'euz-ovsl', hd); sl.type = 'range'; sl.min = 0.1; sl.max = 1; sl.step = 0.05; sl.value = o.alpha[G[0]]; sl.dataset.group = G[0]; sl.title = 'Opacity of the ' + G[1] + ' maps';
+      sl.addEventListener('input', function () { o.alpha[G[0]] = +sl.value; o.touched[G[0]] = true; self._draw(); });
+      self._ovCard(sec, hd, G[0]);
+      if (!o.on) sec.style.display = 'none';
+      var dup = {}; rows.forEach(function (r) { dup[r.title] = (dup[r.title] || 0) + 1; });
+      rows.forEach(function (r) {
+        var ly = o.layers[r.id] || (o.layers[r.id] = { id: r.id, title: r.title, grp: r.grp, ps: r.ps, rgb: r.rgb, on: false, style: r.rgb ? 'colour' : 'contour', state: 'idle', cut: null, tok: 0, levels: null });
+        var row = el('div', 'euz-ovr', L), lab = el('label', '', row), cb = el('input', 'euz-cb', lab); cb.type = 'checkbox'; cb.checked = ly.on; cb.dataset.ov = r.id; cb.style.setProperty('--c', G[2]); ly.cbEl = cb;
+        var tx = el('span', '', lab, r.title); if (dup[r.title] > 1) el('small', 'euz-ovid', tx, ' · ' + r.id);                      // the same title twice: the identifier tells them apart
+        tx.title = r.id + ' · pixel ' + (r.ps * 3600 >= 10 ? (r.ps * 3600).toFixed(0) : (r.ps * 3600).toFixed(1)) + '″' + (r.desc ? '\n' + r.desc.slice(0, 300) : '');
+        var st = el('select', 'euz-ovs', row); [['contour', 'Contours'], ['colour', 'Colour']].forEach(function (x) { var op = el('option', '', st, x[1]); op.value = x[0]; });
+        st.value = ly.style;
+        var lv = el('input', 'euz-ovlv', row); lv.type = 'text'; lv.spellcheck = false; lv.placeholder = 'levels'; lv.title = 'Contour levels in the units of the map, e.g. 0.5, 1, 2, 4 (up to 8). Empty: automatic, fixed for the whole field.';
+        var sm = el('span', 'euz-ovt', row); ly.stEl = sm; ly.selEl = st; ly.lvEl = lv; self._ovLayerMsg(ly); sm.addEventListener('click', function () { if (ly.on && ly.ovw) self._ovFlash(ly); });
+        cb.addEventListener('change', function () {
+          ly.on = cb.checked; self._ovLayerMsg(ly);
+          if (ly.on && ly.rgb && !o.touched[G[0]]) { o.alpha[G[0]] = 0.4; sl.value = 0.4; }                                                 // a colour composite starts at 40 % like any colour map
+          if (ly.on) self._ovFetch(ly); else { ly.tok++; if (ly.abort) ly.abort.abort(); self._draw(); }
+        });
+        st.addEventListener('change', function () {
+          ly.style = st.value;
+          if (!o.touched[G[0]]) { o.alpha[G[0]] = ly.style === 'colour' ? 0.4 : 1; sl.value = o.alpha[G[0]]; }                          // untouched slider: 100 % for contours, 40 % for a colour map
+          self._ovLayerMsg(ly); self._draw();
+        });
+        lv.addEventListener('change', function () {
+          var v = lv.value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(function (x) { return isFinite(x); });
+          ly.levels = v.length ? v.sort(function (a, b) { return a - b; }).filter(function (x, i, a) { return !i || x !== a[i - 1]; }).slice(0, 8) : null;
+          if (ly.cut) { self._ovContours(ly, ly.cut); self._draw(); }
+          self._ovLayerMsg(ly);
+        });
+        lv.addEventListener('keydown', function (e) { e.stopPropagation(); });
+      });
+    });
+  };
+  function fmtLv(v) { return String(parseFloat(v.toPrecision(3))); }
+  P._ovLayerMsg = function (ly) {
+    if (!ly.stEl) return;
+    var t = '', w = ly.ovw;
+    if (ly.on) {
+      if (ly.state === 'loading') t = 'loading…';
+      else if (ly.state === 'err') t = 'failed: ' + (ly.err || '');
+      else if (w && w.frac === 0) t = 'no data in this field';
+      else if (ly.state === 'ok') t = (w ? 'covers ' + (w.frac < 0.01 ? '<1' : Math.round(w.frac * 100)) + '% of the field' : '') + (ly.note ? (w ? ' · ' : '') + ly.note : '');
+    }
+    ly.stEl.textContent = t; ly.stEl.style.cursor = ly.on && w && w.frac ? 'pointer' : ''; ly.stEl.title = ly.on && w && w.frac ? 'Click to show where the data lie in the navigator' : '';
+    var showSel = ly.on && !ly.rgb, showLv = showSel && ly.style === 'contour' && !!ly.cut && ly.state === 'ok';
+    ly.selEl.style.display = showSel ? '' : 'none'; ly.selEl.value = ly.style;
+    ly.lvEl.style.display = showLv ? '' : 'none';
+    if (showLv) { var lv = ly.levels || ly.autoLev || []; if (document.activeElement !== ly.lvEl) ly.lvEl.value = lv.map(fmtLv).join(', '); ly.lvEl.classList.toggle('euz-ovauto', !ly.levels); }
+  };
+  P._ovReadout = function (wd) {
+    var o = this.ov, out = [], self = this;
+    Object.keys(o.layers).forEach(function (k) {
+      var ly = o.layers[k]; if (!ly.on || ly.rgb || !ly.cut) return;
+      var v = self._ovValueAt(ly, wd[0], wd[1]); out.push((ly.title.length > 22 ? ly.title.slice(0, 21) + '\u2026' : ly.title) + ': ' + (v === null ? '\u2013' : fmtLv(v)));
+    });
+    return out.join('   |   ');
+  };
+  P._ovFetchAll = function () { var self = this; Object.keys(this.ov.layers).forEach(function (k) { if (self.ov.layers[k].on) self._ovFetch(self.ov.layers[k]); }); };
+  function fitsRead(buf) {                                      // minimal FITS image reader: header cards, then BITPIX 8/16/32/-32/-64 data (big endian), up to 3 planes
+    var u8 = new Uint8Array(buf), hdr = {}, pos = 0, end = false, k, card, key, v;
+    while (!end && pos + 2880 <= u8.length) {
+      for (k = 0; k < 36; k++) {
+        card = String.fromCharCode.apply(null, u8.subarray(pos + k * 80, pos + k * 80 + 80)); key = card.slice(0, 8).trim();
+        if (key === 'END') { end = true; break; }
+        if (card.charAt(8) === '=') { v = card.slice(10); v = v.charAt(0) === "'" ? v.replace(/^'([^']*)'.*$/, '$1').trim() : v.split('/')[0].trim(); hdr[key] = v === '' ? '' : isNaN(+v) ? v : +v; }
+      }
+      pos += 2880;
+    }
+    var bp = hdr.BITPIX, w = hdr.NAXIS1, h = hdr.NAXIS2, np = hdr.NAXIS > 2 ? hdr.NAXIS3 : 1;
+    if (!end || !w || !h || [8, 16, 32, -32, -64].indexOf(bp) < 0) throw new Error('not a FITS image');
+    var n = w * h * np, dv = new DataView(buf, pos), out = new Float32Array(n), bs = hdr.BSCALE === undefined ? 1 : hdr.BSCALE, bz = hdr.BZERO || 0, x;
+    if (pos + n * Math.abs(bp) / 8 > buf.byteLength) throw new Error('truncated FITS');
+    for (var i = 0; i < n; i++) {
+      x = bp === -32 ? dv.getFloat32(i * 4) : bp === -64 ? dv.getFloat64(i * 8) : bp === 16 ? dv.getInt16(i * 2) : bp === 32 ? dv.getInt32(i * 4) : dv.getUint8(i);
+      out[i] = bp > 0 && hdr.BLANK !== undefined && x === hdr.BLANK ? NaN : x * bs + bz;
+    }
+    return { w: w, h: h, np: np, data: out };
+  }
+  // colour (RGB) cutout as PNG -> the same structure as a FITS cutout (planes R, G, B; row 0 = south), plus the pixels themselves for drawing
+  function pngRead(url) {
+    return new Promise(function (res, rej) {
+      var im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = function () {
+        try {
+          var W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H; var x = cv.getContext('2d'); x.drawImage(im, 0, 0);
+          var id = x.getImageData(0, 0, W, H), d = new Float32Array(3 * W * H), N = W * H, p, y, c;
+          for (y = 0; y < H; y++) for (p = 0; p < W; p++) for (c = 0; c < 3; c++) d[c * N + (H - 1 - y) * W + p] = id.data[(y * W + p) * 4 + c];
+          res({ w: W, h: H, np: 3, data: d, rgba: id });
+        } catch (e) { rej(new Error('image blocked (no CORS)')); }
+      };
+      im.onerror = function () { rej(new Error('no cutout')); };
+      im.src = url;
+    });
+  }
+  // cutout -> val (top row first), coverage mask, the stretch (percentiles of the covered pixels, or the given one) and grey 0..255 (asinh)
+  function ovGrey(f, st) {
+    var W = f.w, H = f.h, N = W * H, val = new Float32Array(N), cov = new Uint8Array(N), nc = 0, i, p, y, x, s, m;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      i = y * W + x; s = 0; m = 0;
+      for (p = 0; p < f.np; p++) { var q = f.data[p * N + (H - 1 - y) * W + x]; if (q === q) { s += q; m++; } }
+      if (m === f.np && (f.np === 1 || s !== 0)) { val[i] = s / f.np; cov[i] = 1; nc++; }                              // colour (RGB) maps carry no NaN: all black = no data
+    }
+    var lo = 0, hi = 0;
+    if (st) { lo = st.lo; hi = st.hi; }
+    else if (nc) {
+      var vs = new Float32Array(nc), k = 0; for (i = 0; i < N; i++) if (cov[i]) vs[k++] = val[i];
+      vs.sort(); lo = vs[Math.floor(0.02 * (nc - 1))]; hi = vs[Math.floor(0.997 * (nc - 1))]; if (hi <= lo) hi = vs[nc - 1];
+    }
+    var g = new Float32Array(N), flat = !(nc && hi > lo), an = Math.asinh(10);
+    if (!flat) for (i = 0; i < N; i++) if (cov[i]) g[i] = 255 * Math.asinh(10 * Math.min(1, Math.max(0, (val[i] - lo) / (hi - lo)))) / an;
+    return { val: val, g: g, cov: cov, nc: nc, flat: flat, lo: lo, hi: hi };
+  }
+  function ovUrl(self, id, W, H, F, ra, dec, fmt) {
+    return (self.opts.cdsHips2fits || 'https://alasky.cds.unistra.fr/hips-image-services/hips2fits') + '?hips=' + encodeURIComponent(id) + '&width=' + W + '&height=' + H + '&fov=' + F.toFixed(6) +
+      '&projection=TAN&coordsys=icrs&ra=' + ra.toFixed(6) + '&dec=' + dec.toFixed(6) + '&format=' + fmt;
+  }
+  // one cutout of a map: FITS (data values), or PNG for colour composites; a map whose FITS cutout fails is tried as a colour image
+  function ovLoad(self, ly, tok, W, H, F, ra, dec) {
+    var png = function () { return pngRead(ovUrl(self, ly.id, W, H, F, ra, dec, 'png')).then(function (f) { if (tok !== ly.tok) return null; ly.rgb = true; if (ly.stEl) { ly.style = 'colour'; } return f; }); };
+    if (ly.rgb) return png();
+    return fetch(ovUrl(self, ly.id, W, H, F, ra, dec, 'fits')).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(function (b) { return tok !== ly.tok ? null : fitsRead(b); })
+      .catch(function (e) { if (tok !== ly.tok) return null; return png().catch(function () { throw e; }); });
+  }
+  // coverage of the whole image: a small cutout around its centre, large enough for the rotated rectangle; gives the fraction of the image with data, the mask for the navigator and the fixed stretch
+  P._ovOverview = function (ly, tok) {
+    var self = this, ce = this.imgToWorld(this.W / 2, this.H / 2), sc = this.wcs.pixelScaleArcsec / 3600, F = Math.hypot(this.W, this.H) * sc * 1.05, N = 128;
+    return ovLoad(this, ly, tok, N, N, F, ce[0], ce[1]).then(function (f) {
+      if (!f) return;
+      var r = ovGrey(f), C = { ra: ce[0], dec: ce[1], F: F, W: f.w, H: f.h }, mk = document.createElement('canvas'); mk.width = f.w; mk.height = f.h;
+      var x = mk.getContext('2d'), id = x.createImageData(f.w, f.h), hx = parseInt(OV_GROUPS.filter(function (G) { return G[0] === ly.grp; })[0][2].slice(1), 16), nin = 0, cin = 0, i, j, pt;
+      for (j = 0; j < f.h; j++) for (i = 0; i < f.w; i++) {
+        pt = self._ovToImg(C, i + 0.5, j + 0.5); if (!pt || pt[0] < 0 || pt[1] < 0 || pt[0] > self.W || pt[1] > self.H) continue;
+        nin++; if (r.cov[j * f.w + i]) {
+          cin++; var o = (j * f.w + i) * 4; id.data[o] = hx >> 16; id.data[o + 1] = (hx >> 8) & 255; id.data[o + 2] = hx & 255; id.data[o + 3] = 150;
+        }
+      }
+      x.putImageData(id, 0, 0);
+      ly.stretch = !ly.rgb && !r.flat ? { lo: r.lo, hi: r.hi } : null;                                                      // the same stretch and contour levels at every zoom
+      ly.ovw = { mask: mk, W: f.w, H: f.h, frac: nin ? cin / nin : 0, corner: [self._ovToImg(C, 0, 0), self._ovToImg(C, f.w, 0), self._ovToImg(C, 0, f.h)] };
+    });
+  };
+  P._ovFlash = function (ly) {                                  // 2 s: the part of the image that the map covers, drawn in the navigator
+    var self = this, w = ly.ovw; if (!w || !w.frac || !w.corner[0] || !w.corner[1] || !w.corner[2]) return;
+    this._navForce = true; this._navUpdate(); var nav = this.nav; nav.style.display = 'block'; nav.classList.add('euz-on');
+    var nw = parseFloat(nav.style.width) || 75, nh = parseFloat(nav.style.height) || 75, d = 2, cv = this.navCov || (this.navCov = el('canvas', 'euz-navc', nav));
+    cv.width = Math.round(nw * d); cv.height = Math.round(nh * d); var x = cv.getContext('2d'), k = cv.width / this.W, a = w.corner[0], b = w.corner[1], c = w.corner[2];
+    x.setTransform(k * (b[0] - a[0]) / w.W, k * (b[1] - a[1]) / w.W, k * (c[0] - a[0]) / w.H, k * (c[1] - a[1]) / w.H, k * a[0], k * a[1]); x.imageSmoothingEnabled = false; x.drawImage(w.mask, 0, 0);
+    cv.style.display = ''; clearTimeout(this._ovFT);
+    this._ovFT = setTimeout(function () { self._navForce = false; cv.style.display = 'none'; if (self.opts.navigator !== 'always') nav.classList.remove('euz-on'); self._navUpdate(); }, 2000);
+  };
+  P._ovFetch = function (ly) {
+    var self = this, vc = this._viewCone(), v = this.view, c = ly.cut;
+    if (ly.ovw && ly.ovw.frac === 0) return;                                               // the map has nothing in this image
+    var F = Math.max(this.w, this.h) / v.s * this.wcs.pixelScaleArcsec / 3600 * 1.25, ar = this.w / this.h;
+    if (c && ly.state === 'ok') {                                                           // keep the cutout while it still covers the view at a useful resolution
+      var half = c.F * Math.min(c.W, c.H) / Math.max(c.W, c.H) / 2;
+      if (angSep(c.ra, c.dec, vc.ra, vc.dec) + vc.rad <= half * 0.98 && !(c.F > F * 2.4 && c.F / Math.max(c.W, c.H) > ly.ps * 1.2)) return;
+    }
+    var N = Math.min(640, Math.max(96, Math.round(F / ly.ps))), W = ar >= 1 ? N : Math.max(32, Math.round(N * ar)), H = ar >= 1 ? Math.max(32, Math.round(N / ar)) : N;
+    var tok = ++ly.tok; ly.state = 'loading'; this._ovLayerMsg(ly);
+    var first = !ly.ovw, pre = first ? this._ovOverview(ly, tok).catch(function () { }) : Promise.resolve();    // coverage of the image first (once); a failure there is not fatal
+    pre.then(function () {
+      if (tok !== ly.tok) return null;
+      if (ly.ovw && ly.ovw.frac === 0) { ly.state = 'ok'; ly.cut = null; self._ovLayerMsg(ly); self._draw(); return null; }
+      if (first && ly.ovw) self._ovFlash(ly);
+      return ovLoad(self, ly, tok, W, H, F, vc.ra, vc.dec).then(function (f) {
+        if (!f || tok !== ly.tok) return;
+        self._ovBuild(ly, f, { ra: vc.ra, dec: vc.dec, F: F, W: f.w, H: f.h }); ly.state = 'ok'; self._ovLayerMsg(ly); self._draw();
+      });
+    }).catch(function (e) { if (tok !== ly.tok) return; ly.state = 'err'; ly.err = (e && e.message) || 'no cutout'; self._ovLayerMsg(ly); });
+  };
+  // cutout pixel (continuous, 0 = left / top edge) -> image pixel: TAN centred on the cutout, north up, east left
+  P._ovToImg = function (c, i, j) {
+    var s = c.F / Math.max(c.W, c.H) * D2R, xi = -(i - c.W / 2) * s, eta = -(j - c.H / 2) * s, d0 = c.dec * D2R, sd = Math.sin(d0), cd = Math.cos(d0);
+    var ra = c.ra + Math.atan2(xi, cd - eta * sd) * R2D, dec = Math.atan2(sd + eta * cd, Math.hypot(cd - eta * sd, xi)) * R2D;
+    return this.worldToImg((ra % 360 + 360) % 360, dec);
+  };
+  // sky position -> value of the map there (cutout pixel by the TAN projection of the cutout), or null
+  P._ovValueAt = function (ly, ra, dec) {
+    var c = ly.cut; if (!c || !c.val) return null;
+    var d0 = c.dec * D2R, d = dec * D2R, da = (ra - c.ra) * D2R, D = Math.sin(d0) * Math.sin(d) + Math.cos(d0) * Math.cos(d) * Math.cos(da); if (D <= 0) return null;
+    var xi = Math.cos(d) * Math.sin(da) / D, eta = (Math.cos(d0) * Math.sin(d) - Math.sin(d0) * Math.cos(d) * Math.cos(da)) / D, s = c.F / Math.max(c.W, c.H) * D2R;
+    var i = Math.floor(c.W / 2 - xi / s), j = Math.floor(c.H / 2 - eta / s);
+    if (i < 0 || j < 0 || i >= c.W || j >= c.H || !c.cov[j * c.W + i]) return null;
+    return c.val[j * c.W + i];
+  };
+  P._ovBuild = function (ly, f, c) {
+    var W = c.W, H = c.H, r = ovGrey(f, ly.stretch), g = r.g, N = W * H;
+    c.contours = null; c.col = null; c.corner = null; c.val = r.val; c.cov = r.cov; c.lo = r.lo; c.hi = r.hi;
+    ly.note = !r.nc ? 'no data in this view' : r.flat && !ly.rgb ? 'no signal in this view' : r.nc < 0.98 * N ? 'data in ' + Math.max(1, Math.round(100 * r.nc / N)) + '% of the view' : '';
+    var col = document.createElement('canvas'); col.width = W; col.height = H; var cx = col.getContext('2d'), id = cx.createImageData(W, H), rgb, k;
+    for (k = 0; k < N; k++) {
+      if (f.rgba) { id.data[k * 4] = f.rgba.data[k * 4]; id.data[k * 4 + 1] = f.rgba.data[k * 4 + 1]; id.data[k * 4 + 2] = f.rgba.data[k * 4 + 2]; id.data[k * 4 + 3] = r.cov[k] ? 255 : 0; }          // the composite as it is, black = no data
+      else { rgb = ovRamp(ly.grp, g[k] / 255); id.data[k * 4] = rgb[0]; id.data[k * 4 + 1] = rgb[1]; id.data[k * 4 + 2] = rgb[2]; id.data[k * 4 + 3] = r.cov[k] ? Math.round(255 * Math.pow(g[k] / 255, 0.8)) : 0; }
+    }
+    cx.putImageData(id, 0, 0); c.col = col;
+    c.corner = [this._ovToImg(c, 0, 0), this._ovToImg(c, W, 0), this._ovToImg(c, 0, H)];
+    ly.cut = c;
+    if (!ly.rgb && r.nc && !r.flat) this._ovContours(ly, c);
+    else c.contours = [new Float32Array(0), new Float32Array(0), new Float32Array(0), new Float32Array(0)];
+  };
+  // contours of the data values at fixed levels: the ones typed in, else the automatic ones (the stretch of the whole-field cutout at grey 70, 110, 150, 190), the same at every zoom
+  P._ovContours = function (ly, c) {
+    var self = this, W = c.W, H = c.H, an = Math.asinh(10), lo = c.lo, hi = c.hi, a = new Float32Array(W * H);
+    var lev = ly.levels || OV_LEVELS.map(function (gv) { return lo + (hi - lo) * Math.sinh(an * gv / 255) / 10; });
+    if (!ly.levels) ly.autoLev = lev;
+    for (var k = 0; k < a.length; k++) a[k] = c.cov[k] ? c.val[k] : lo;                                                     // uncovered pixels: the lowest value, no contour along the edge of the coverage
+    ovBlur(a, W, H, 2);
+    c.contours = lev.map(function (lv) {
+      var seg = []; ovSegments(a, W, H, lv, seg); var out = new Float32Array(seg.length);
+      for (var q = 0; q < seg.length; q += 2) { var p = self._ovToImg(c, seg[q], seg[q + 1]); out[q] = p ? p[0] : NaN; out[q + 1] = p ? p[1] : NaN; }
+      return out;
+    });
+    this._ovLayerMsg(ly);
+  };
+  P._ovDraw = function (ctx) {
+    var o = this.ov; if (!o) return;                                    // the overlays stay when the menus are closed
+    var dpr = this.dpr, self = this;
+    OV_GROUPS.slice().reverse().forEach(function (G) {
+      Object.keys(o.layers).forEach(function (k) {
+        var ly = o.layers[k], c = ly.cut; if (!ly.on || ly.grp !== G[0] || !c || ly.state === 'err') return;
+        ctx.save();
+        if (ly.style === 'colour' || !c.contours) {
+          var q = c.corner; if (q[0] && q[1] && q[2]) {
+            var a = self.toScr(q[0][0], q[0][1]), b = self.toScr(q[1][0], q[1][1]), d = self.toScr(q[2][0], q[2][1]);
+            ctx.globalAlpha = o.alpha[ly.grp]; ctx.imageSmoothingEnabled = true;
+            ctx.setTransform(dpr * (b[0] - a[0]) / c.W, dpr * (b[1] - a[1]) / c.W, dpr * (d[0] - a[0]) / c.H, dpr * (d[1] - a[1]) / c.H, dpr * a[0], dpr * a[1]);
+            ctx.drawImage(c.col, 0, 0);
+          }
+        } else {
+          ctx.strokeStyle = G[2]; ctx.lineCap = 'round';
+          c.contours.forEach(function (s, li) {
+            ctx.globalAlpha = Math.min(1, o.alpha[ly.grp] * (0.72 + 0.09 * li)); ctx.lineWidth = 1.2 + 0.3 * li; ctx.beginPath();
+            for (var q = 0; q < s.length; q += 4) {
+              if (s[q] !== s[q] || s[q + 2] !== s[q + 2]) continue;
+              var p1 = self.toScr(s[q], s[q + 1]), p2 = self.toScr(s[q + 2], s[q + 3]);
+              ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+            }
+            ctx.stroke();
+          });
+        }
+        ctx.restore();
+      });
+    });
   };
 
   P._fovMin = function () {         // smaller side of the field of view, arcmin
@@ -2012,10 +2436,10 @@
   P._readout = function () {
     if (!this.info) return;
     this._drawMag();
-    var cur = this.cursor, v = this.view, parts = [], ra = '', dec = '', xy = '';
+    var cur = this.cursor, v = this.view, parts = [], ra = '', dec = '', xy = '', wd = null;
     if (cur) {
       if (this.wcs) {
-        var wd = this.imgToWorld(cur[0], cur[1]), dra = wd[0].toFixed(6), ddec = (wd[1] >= 0 ? '+' : '') + wd[1].toFixed(6);
+        wd = this.imgToWorld(cur[0], cur[1]); var dra = wd[0].toFixed(6), ddec = (wd[1] >= 0 ? '+' : '') + wd[1].toFixed(6);
         this.cursorText = { deg: dra + ', ' + ddec };
         ra = fmtRA(wd[0], 2) + ' ' + dra; dec = fmtDec(wd[1], 1) + ' ' + ddec.replace('-', '\u2212');   // display: true minus; clipboard text stays ASCII
       }
@@ -2025,6 +2449,9 @@
     if (this.wcs) parts.push('RA: ' + ra, 'Dec: ' + dec);
     else parts.push('No WCS \u2013 pixel coordinates only');
     parts.push('x,y: ' + xy);
+    if (cur && this.wcs && this.ov) {                                              // value of each switched-on overlay map under the cursor
+      var ovp = this._ovReadout(wd); if (ovp) parts.push(ovp);
+    }
     parts.push('Zoom \u00d7' + (v.s >= 10 ? v.s.toFixed(1) : v.s >= 1 ? v.s.toFixed(2) : v.s.toFixed(3)));
     if (this.wcs) {
       var sc = this.wcs.pixelScaleArcsec / 3600;
@@ -2037,7 +2464,7 @@
   /* --- navigator: outline of the image + the visible rectangle (like euniverse' full-screen navigator) --- */
   P._navShown = function () {
     var m = this.opts.navigator;
-    return m === 'always' || m === 'fade' || (m === 'fullscreen' && this.box.classList.contains('euz-fs'));
+    return this._navForce || m === 'always' || m === 'fade' || (m === 'fullscreen' && this.box.classList.contains('euz-fs'));
   };
   P._navUpdate = function () {
     var nav = this.nav, mode = this.opts.navigator;
@@ -2214,6 +2641,14 @@
     '.euz-gpar{display:flex;flex-wrap:wrap;gap:3px 12px;padding:5px 10px;border-top:1px solid #ffffff20;color:#b9c0c9;font-size:11px}.euz-gp{display:flex;align-items:center;gap:4px;cursor:pointer}.euz-gdesel{background:none;border:1px solid #ffffff30;border-radius:3px;color:#b9c0c9;font-size:11px;padding:0 6px;cursor:pointer}.euz-gdesel:hover{border-color:#ffffff70;color:#fff}.euz-gp .euz-cb{width:11px;height:11px}' +
     '.euz-grd{padding:4px 10px;border-top:1px solid #ffffff20;color:#b9c0c9;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.euz-grd div{height:1.35em}.euz-gmh{font-weight:600;color:#8fa3b8}.euz-gleg{flex-wrap:wrap;display:flex;gap:4px 14px;align-items:center;padding:5px 10px;border-top:1px solid #ffffff20;color:#b9c0c9;font-size:11px}.euz-gsw{display:inline-block;width:10px;height:10px;vertical-align:-1px;margin-right:2px}.euz-gy{background:#b9a64a}.euz-go{background:#ff8c14}.euz-ghint{margin-left:auto;opacity:.6}.euz-gleg span,.euz-gleg label{white-space:nowrap}' +
     '.euz-cp{position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0}' +
+    '.euz-ov{position:absolute;left:46px;top:8px;width:290px;max-height:calc(100% - 16px);box-sizing:border-box;display:flex;flex-direction:column;gap:6px;color:#d5dbe3;font:12px/1.35 system-ui,sans-serif;z-index:6;pointer-events:none}.euz-ov>*,.euz-ovfloat{pointer-events:auto}.euz-ovfloat{position:absolute;z-index:6;width:290px;max-height:60%;color:#d5dbe3;font:12px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #000a}' +
+    '.euz-ovh,.euz-ovp{cursor:move}.euz-ovl{cursor:default}.euz-ovl label{cursor:pointer}.euz-ovsl,.euz-ovtg{cursor:pointer}.euz-ovgr{color:#7d8793;letter-spacing:-2px;user-select:none}' +
+    '.euz-btn.euz-act{background:#22364d;border-color:#6fa8dc}.euz-ovclr{background:none;border:1px solid #ffffff30;color:#b9c0c9;border-radius:3px;font-size:11px;padding:0 6px;cursor:pointer;margin-left:auto;margin-right:8px}.euz-ovlv{flex:1 1 100%;margin-left:19px;background:#05070a;color:#d5dbe3;border:1px solid #ffffff30;border-radius:3px;font:11px system-ui,sans-serif;padding:1px 4px;box-sizing:border-box;width:calc(100% - 19px)}.euz-ovauto{color:#98a2ae}' +
+    '.euz-ovh,.euz-ovp{background:#0b1118ee;border:1px solid #ffffff30;border-radius:4px;padding:6px 8px;box-sizing:border-box}.euz-ovh{flex:0 0 auto}.euz-ovp{display:flex;flex-direction:column;min-height:0;flex:0 1 auto}' +
+    '.euz-ovt1{display:flex;justify-content:space-between;align-items:center;font-weight:600}.euz-ovm{color:#98a2ae;margin-top:2px}' +
+    '.euz-ovg{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-bottom:3px}.euz-ovtg{background:none;border:0;padding:0;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}.euz-ovsl{flex:1;min-width:50px;margin:0}' +
+    '.euz-ovl{overflow:auto;min-height:0}.euz-ovr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:1px 0}.euz-ovr label{display:flex;align-items:center;gap:6px;flex:1 1 100%}.euz-ovid{color:#7d8793;font-size:10px;word-break:break-all}' +
+    '.euz-ovs{background:#05070a;color:#d5dbe3;border:1px solid #ffffff30;border-radius:3px;font-size:11px;margin-left:19px}.euz-ovt{color:#98a2ae;font-size:11px}' +
     '.euz-side{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;min-width:112px}.euz-mag{width:0;min-width:100%;aspect-ratio:1/1;box-sizing:border-box;border:1px solid #ffffff30;border-radius:4px;overflow:hidden;background:#05070a}.euz-mag canvas{display:block;width:100%;height:100%}.euz-mag{position:relative}.euz-mag:before,.euz-mag:after{content:\'\';position:absolute;left:50%;top:50%;background:#ff3030;pointer-events:none;z-index:1}.euz-mag:before{width:13px;height:1px;margin:-.5px 0 0 -6.5px}.euz-mag:after{width:1px;height:13px;margin:-6.5px 0 0 -.5px}' +
     '.euz-cats{display:flex;flex-direction:column;gap:2px;background:#0b1118cc;border:1px solid #ffffff30;border-radius:4px;padding:5px 8px;color:#b9c0c9}.euz-cb{appearance:none;-webkit-appearance:none;width:13px;height:13px;margin:0;border:1.5px solid var(--c);border-radius:3px;background:transparent;cursor:pointer}.euz-cb:checked{background:var(--c)}' +
     '.euz-cat{display:flex;align-items:center;gap:6px;cursor:pointer}.euz-cat input{margin:0}' +
@@ -2222,6 +2657,7 @@
     '.euz-readout{position:absolute;left:0;right:0;bottom:0;padding:4px 120px 4px 10px;box-sizing:border-box;background:#0b1118d9;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;cursor:pointer;white-space:pre;overflow:hidden;text-overflow:ellipsis}' +
     '.euz-scale{position:absolute;right:10px;bottom:0;height:25px;display:none;flex-direction:row-reverse;align-items:center;gap:6px;font:12px/1 ui-monospace,Menlo,Consolas,monospace;pointer-events:none}.euz-scalebar{border-bottom:2px solid #fff;border-left:2px solid #fff;border-right:2px solid #fff;box-sizing:border-box;height:7px}' +
     '.euz-nav{position:absolute;right:24px;bottom:58px;display:none;box-sizing:content-box;border:1px solid #8c8c8c80;background:#00000020;opacity:0;transition:opacity .8s,border-color .25s;pointer-events:none;cursor:default;z-index:2}.euz-nav:hover,.euz-nav.euz-on:hover{border-color:#d0d0d0d0}.euz-nav.euz-on{opacity:1;transition-duration:.45s;pointer-events:auto}' +
+    '.euz-navc{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}' +
     '.euz-navv{position:absolute;box-sizing:border-box;border:1px solid #9f9f9fa0;background:#ffffff12;pointer-events:none}' +
     '.euz-tip{position:absolute;background:#0b1118f2;border:1px solid #ffffff40;border-radius:4px;padding:4px 8px;pointer-events:none;z-index:3;max-width:360px}' +
     '.euz-dlg{position:absolute;display:none;flex-direction:column;background:#0e141bf5;border:1px solid #ffffff40;border-radius:6px;box-shadow:0 6px 24px #000a;overflow:hidden;resize:both;min-width:300px;min-height:160px;max-width:100%;user-select:text;-webkit-user-select:text;font-size:12.5px}' +
@@ -2247,7 +2683,7 @@
   function autoInit() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-euzoom]'), function (e) {
       if (e._euz) return; var d = e.dataset;
-      e._euz = create(e, { src: d.src, height: d.height || '600px', catalogs: d.catalogs != null ? d.catalogs : 'simbad,ned', catalogProxy: d.proxy || undefined, proxyFirst: d.proxyFirst === '1', infoKey: d.info || undefined, navigator: d.navigator || undefined, title: d.title === 'none' ? false : d.title, maxRows: d.maxRows ? +d.maxRows : undefined, euclidTable: d.euclidTable || undefined, skymap: d.skymap || undefined });
+      e._euz = create(e, { src: d.src, height: d.height || '600px', catalogs: d.catalogs != null ? d.catalogs : 'simbad,ned', catalogProxy: d.proxy || undefined, proxyFirst: d.proxyFirst === '1', infoKey: d.info || undefined, navigator: d.navigator || undefined, title: d.title === 'none' ? false : d.title, maxRows: d.maxRows ? +d.maxRows : undefined, euclidTable: d.euclidTable || undefined, skymap: d.skymap || undefined, overlays: d.overlays === 'false' ? false : undefined, overlaysPrefetch: d.overlaysPrefetch === 'true' ? true : undefined, cdsMoc: d.cdsMoc || undefined, cdsHips2fits: d.cdsHips2fits || undefined });
     });
   }
   if (document.readyState !== 'loading') autoInit(); else document.addEventListener('DOMContentLoaded', autoInit);
