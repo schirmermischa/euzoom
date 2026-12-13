@@ -1380,6 +1380,54 @@ def test_overlays_cds_unreachable(page):
         pg.evaluate(f"{{const e = {V}; if (e.ov.on) e._ovToggle(); e.fit(); }}")
 
 
+def test_overlays_skip_coarse_maps(page):
+    """Maps whose estimated resolution (2.5 HiPS pixels) is coarser than data-overlays-min-res (default 5 arcmin) are not listed."""
+    import json
+    pg, _, _ = page
+    recs = [dict(ID="ex/fine", obs_title="Fine", obs_regime="Millimeter", hips_pixel_scale=0.0007, moc_sky_fraction=0.8),
+            dict(ID="ex/edge", obs_title="Edge", obs_regime="Millimeter", hips_pixel_scale=0.0286, moc_sky_fraction=0.8),       # 4.3'
+            dict(ID="ex/coarse", obs_title="Coarse", obs_regime="Millimeter", hips_pixel_scale=0.0573, moc_sky_fraction=1.0),   # 8.6'
+            dict(ID="ex/haslam", obs_title="Coarse 2", obs_regime="Millimeter", hips_pixel_scale=0.1145, moc_sky_fraction=1.0)]
+    def moc_route(route):
+        body = recs if "Millimeter" in route.request.url else []
+        route.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body=json.dumps(body))
+    pg.route("**/MocServer/**", moc_route)
+    try:
+        pg.evaluate("sessionStorage.clear()")
+        pg.evaluate(f"{{const e = {V}; if (e.ov && e.ov.on) e._ovToggle(); e.opts.overlaysMinRes = undefined; e._ovInit(); e._ovToggle(); }}")
+        pg.wait_for_function(f"{V}.ov.recs.length > 0", timeout=6000)
+        assert pg.evaluate(f"{V}.ov.recs.map(r => r.id).sort()") == ["ex/edge", "ex/fine"]
+        assert pg.evaluate(f"{V}.ov.coarse") == 2
+        assert "2 coarser than 5" in pg.locator(".euz-ovh").inner_text()
+        pg.evaluate(f"{{const e = {V}; e._ovToggle(); e.opts.overlaysMinRes = 0; e._ovInit(); e._ovToggle(); }}")      # 0 = no limit
+        pg.wait_for_function(f"{V}.ov.recs.length > 0", timeout=6000)
+        assert pg.evaluate(f"{V}.ov.recs.length") == 4
+    finally:
+        pg.unroute("**/MocServer/**")
+        pg.evaluate(f"{{const e = {V}; e.opts.overlaysMinRes = undefined; if (e.ov && e.ov.on) e._ovToggle(); e._ovInit(); }}")
+
+
+def test_overlays_radio_allowlist(page):
+    """Only the extragalactic radio surveys are listed (VLASS, LoTSS, RACS, FIRST, NVSS, TGSS, WENSS, SUMSS); GLEAM, VLSSr, Galactic and single-dish maps are not."""
+    import json
+    pg, _, _ = page
+    ids = ["NRAO/P/VLASS-Quicklook-MedianStack", "astron.nl/P/lotss_dr2_low", "CSIRO/P/RACS/mid/I", "CDS/P/NVSS", "astron.nl/P/tgssadr", "CDS/P/WENSS", "CDS/P/SUMSS", "CDS/P/FIRST",
+           "CDS/P/VLSSr", "ov-gso/P/GLEAM/072-103", "CDS/P/THOR/HI", "ov-gso/P/EFFELSBERG/21cm", "CDS/P/Haslam408", "ov-gso/P/CGPS/VGPS/CONT"]
+    recs = [dict(ID=i, obs_title=i, obs_regime="Radio", hips_pixel_scale=0.0007, moc_sky_fraction=0.8) for i in ids]
+    def moc_route(route):
+        body = recs if "Radio" in route.request.url else []
+        route.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body=json.dumps(body))
+    pg.route("**/MocServer/**", moc_route)
+    try:
+        pg.evaluate("sessionStorage.clear()")
+        pg.evaluate(f"{{const e = {V}; if (e.ov && e.ov.on) e._ovToggle(); e._ovInit(); e._ovToggle(); }}")
+        pg.wait_for_function(f"{V}.ov.recs.length > 0", timeout=6000)
+        assert pg.evaluate(f"{V}.ov.recs.map(r => r.id)") == ids[:8]
+    finally:
+        pg.unroute("**/MocServer/**")
+        pg.evaluate(f"{{const e = {V}; if (e.ov && e.ov.on) e._ovToggle(); e._ovInit(); }}")
+
+
 def test_overlays_prefetch_in_the_background(page):
     """data-overlays-prefetch: the registry is asked shortly after loading, without opening the menus; opening them later does not ask again."""
     import json

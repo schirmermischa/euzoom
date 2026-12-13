@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Overlays: the radio list is limited to VLASS, LoTSS, RACS, FIRST, NVSS, TGSS, WENSS and SUMSS (no Galactic, single-dish, GLEAM or VLSSr maps).
+- Overlays: X-ray and sub-mm maps coarser than about 5 arcmin (estimated as 2.5 HiPS pixels) are no longer listed; `data-overlays-min-res` (arcmin, 0 = off) sets the limit and the card says how many were left out.
 - Image viewer: Page Up/Down pan up/down by one screen height minus 50 px; Shift+arrow keys do the same in all four directions.
 - Overlays: the map list is made once for the whole image; pointed observations and small surveys (registry sky fraction below 40 %) are listed only if a 32 x 32 cutout of the image holds data (three requests at a time, remembered per session); optional `data-overlays-prefetch="true"` does the registry query and the checks in the background after loading.
 - Overlays: menus start folded and can be dragged by any part of the card except the controls and the list (⋮⋮ marks the grip); the overlay button is a toggle and the overlays stay on the image when the menus are closed ("Clear" removes them); contour levels are fixed per map for the whole field (from the whole-field cutout), shown in a box and editable; the value of each overlay map under the cursor is shown in the status bar; colour composites (e.g. Herschel RGB) are read as PNG, and a map whose FITS cutout fails is tried as a colour image.

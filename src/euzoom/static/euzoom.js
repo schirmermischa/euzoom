@@ -584,6 +584,8 @@
   var OV_SUBMM = /herschel|spire|pacs|scuba|planck|\bact\b|\bspt\b|sub-?mm|alma|apex|atlasgal|laboca/i;
   var OV_RAMP = { xray: [[0, 0, 0, 0], [.35, 40, 30, 170], [.65, 200, 50, 130], [.85, 250, 160, 40], [1, 255, 250, 220]], submm: [[0, 0, 0, 0], [.4, 20, 110, 70], [.75, 170, 210, 50], [1, 255, 255, 200]], radio: [[0, 0, 0, 0], [.4, 150, 30, 30], [.75, 250, 130, 40], [1, 255, 240, 170]] };
   var OV_LEVELS = [70, 110, 150, 190];
+  // Radio: Euclid sees the extragalactic sky, so only the surveys that matter there are listed (AGN, radio galaxies, cluster halos and relics): VLASS, LoTSS, RACS, FIRST, NVSS, TGSS, WENSS, SUMSS.
+  var OV_RADIO = /VLASS|LoTSS|RACS|(^|[\/_-])FIRST([\/_-]|$)|NVSS|TGSS|WENSS|SUMSS/i;
   function ovGroup(rec) {
     var rg = [].concat(rec.obs_regime || []).join(' '), tx = (rec.ID || '') + ' ' + (rec.obs_title || '');
     if (/x-?ray/i.test(rg)) return 'xray';
@@ -683,14 +685,16 @@
       return fetch(url, nq.abort ? { signal: nq.abort.signal } : undefined).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
     })).then(function (arrs) {
       if (o.q !== nq) return;
-      var seen = {}, recs = [];
+      var seen = {}, recs = [], coarse = 0, minRes = self.opts.overlaysMinRes != null && isFinite(self.opts.overlaysMinRes) ? self.opts.overlaysMinRes : 5;
       [].concat.apply([], arrs).forEach(function (r) {
-        var grp = ovGroup(r); if (!grp || !r.ID || seen[r.ID] || /exposure|\/exp(\/|$)|_exp\b/i.test(r.ID + ' ' + (r.obs_title || ''))) return;
+        var grp = ovGroup(r); if (!grp || !r.ID || seen[r.ID] || (grp === 'radio' && !OV_RADIO.test(r.ID)) || /exposure|\/exp(\/|$)|_exp\b/i.test(r.ID + ' ' + (r.obs_title || ''))) return;
         var fr = parseFloat([].concat(r.moc_sky_fraction === undefined ? '' : r.moc_sky_fraction)[0]);
+        var ps0 = +[].concat(r.hips_pixel_scale || 0)[0] || 0;
+        if (minRes > 0 && ps0 * 3600 / 60 * 2.5 > minRes) { seen[r.ID] = 1; coarse++; return; }   // beam ~ 2.5 HiPS pixels (the registry has no beam size): too coarse to be worth overlaying
         seen[r.ID] = 1; recs.push({ id: r.ID, title: [].concat(r.obs_title || r.ID)[0], grp: grp, ps: +[].concat(r.hips_pixel_scale || 0.002)[0] || 0.002, desc: String([].concat(r.obs_description || '')[0] || ''),
           rgb: !!r.hips_tile_format && !/fits/i.test([].concat(r.hips_tile_format).join(' ')), frac: isFinite(fr) ? fr : null });
       });
-      o.recs = recs; self._ovProbeStart(); self._ovCount(); self._ovRender();
+      o.recs = recs; o.coarse = coarse; self._ovProbeStart(); self._ovCount(); self._ovRender();
     }).catch(function (e) {
       if (o.q !== nq || (e && e.name === 'AbortError')) return;
       nq.err = true; self._ovMsg('CDS is not reachable (' + ((e && e.message) || e) + ')');
@@ -703,7 +707,7 @@
   P._ovShown = function (r) { var o = this.ov, st = o.probe[r.id], ly = o.layers[r.id]; return ovWide(r) || st === 'yes' || st === 'err' || !!(ly && ly.on); };
   P._ovCount = function () {
     var self = this, o = this.ov, n = o.recs.filter(function (r) { return self._ovShown(r); }).length, pend = o.recs.filter(function (r) { return !ovWide(r) && o.probe[r.id] === 'pending'; }).length;
-    this._ovMsg(pend ? 'Checking ' + pend + ' more maps for data in this field… (' + n + ' listed)' : n ? n + ' maps cover this field' : 'No maps found for this field');
+    this._ovMsg(pend ? 'Checking ' + pend + ' more maps for data in this field… (' + n + ' listed)' : n ? n + ' maps cover this field' + (o.coarse ? ' (' + o.coarse + ' coarser than ' + (this.opts.overlaysMinRes != null && isFinite(this.opts.overlaysMinRes) ? this.opts.overlaysMinRes : 5) + '′ left out)' : '') : 'No maps found for this field');
   };
   P._ovProbeStart = function () {
     var self = this, o = this.ov, ce = this.imgToWorld(this.W / 2, this.H / 2), F = Math.hypot(this.W, this.H) * this.wcs.pixelScaleArcsec / 3600 * 1.05, todo = [], run = 0, tick = null;
@@ -2685,7 +2689,7 @@
   function autoInit() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-euzoom]'), function (e) {
       if (e._euz) return; var d = e.dataset;
-      e._euz = create(e, { src: d.src, height: d.height || '600px', catalogs: d.catalogs != null ? d.catalogs : 'simbad,ned', catalogProxy: d.proxy || undefined, proxyFirst: d.proxyFirst === '1', infoKey: d.info || undefined, navigator: d.navigator || undefined, title: d.title === 'none' ? false : d.title, maxRows: d.maxRows ? +d.maxRows : undefined, euclidTable: d.euclidTable || undefined, skymap: d.skymap || undefined, overlays: d.overlays === 'false' ? false : undefined, overlaysPrefetch: d.overlaysPrefetch === 'true' ? true : undefined, cdsMoc: d.cdsMoc || undefined, cdsHips2fits: d.cdsHips2fits || undefined });
+      e._euz = create(e, { src: d.src, height: d.height || '600px', catalogs: d.catalogs != null ? d.catalogs : 'simbad,ned', catalogProxy: d.proxy || undefined, proxyFirst: d.proxyFirst === '1', infoKey: d.info || undefined, navigator: d.navigator || undefined, title: d.title === 'none' ? false : d.title, maxRows: d.maxRows ? +d.maxRows : undefined, euclidTable: d.euclidTable || undefined, skymap: d.skymap || undefined, overlays: d.overlays === 'false' ? false : undefined, overlaysPrefetch: d.overlaysPrefetch === 'true' ? true : undefined, overlaysMinRes: d.overlaysMinRes !== undefined ? +d.overlaysMinRes : undefined, cdsMoc: d.cdsMoc || undefined, cdsHips2fits: d.cdsHips2fits || undefined });
     });
   }
   if (document.readyState !== 'loading') autoInit(); else document.addEventListener('DOMContentLoaded', autoInit);
