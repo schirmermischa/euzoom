@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Overlays: Herschel maps (PACS, SPIRE, colour composite) are no longer listed.
 - Overlays: the field check counts only data inside the image itself (it used to count the larger square around it, so maps next to the field were listed and then said "no data in this field").
 - Overlays: surveys covering 40-98 % of the sky (they used to be listed unchecked) are now checked against the field too, and maps whose check fails are no longer listed.
 - Overlays: Swift/BAT and MAXI GSC maps are no longer listed (about 20′ and 1.5° resolution).

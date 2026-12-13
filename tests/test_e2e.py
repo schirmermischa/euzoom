@@ -1217,8 +1217,10 @@ def test_overlays_cds_maps_in_the_field(page):
                       dict(ID="cxc/hips/empty", obs_title="Chandra elsewhere", obs_regime="X-ray", hips_pixel_scale=0.0001, moc_sky_fraction=0.001)],    # pointed: no data here, to be dropped
             "Radio": [dict(ID="CDS/P/RACS-low", obs_title="RACS low", obs_regime="Radio", hips_pixel_scale=0.0007, moc_sky_fraction=1.0)],
             "Millimeter": [dict(ID="CDS/P/Planck/R2/HFI/color", obs_title="Planck HFI colour", obs_regime="Millimeter", hips_pixel_scale=0.03, moc_sky_fraction=1.0)],     # FITS cutout fails: falls back to the colour image
-            "Infrared": [dict(ID="CDS/P/Herschel/SPIRE-250", obs_title="Herschel SPIRE 250", obs_regime="Infrared", hips_pixel_scale=0.001, moc_sky_fraction=0.03),
-                         dict(ID="CDS/P/Herschel/color", obs_title="Herschel RGB composition", obs_regime="Infrared", hips_pixel_scale=0.001, hips_tile_format="png jpeg", moc_sky_fraction=0.02),
+            "Infrared": [dict(ID="CDS/P/SCUBA/SCUBA-250", obs_title="SCUBA 250", obs_regime="Infrared", hips_pixel_scale=0.001, moc_sky_fraction=0.03),
+                         dict(ID="CDS/P/SCUBA/color", obs_title="SCUBA RGB composition", obs_regime="Infrared", hips_pixel_scale=0.001, hips_tile_format="png jpeg", moc_sky_fraction=0.02),
+                         dict(ID="ESAVO/P/Herschel/color", obs_title="Herschel RGB color composition", obs_regime="Infrared", hips_pixel_scale=0.0004, hips_tile_format="png", moc_sky_fraction=0.45),   # never listed
+                         dict(ID="ESAVO/P/Herschel/SPIRE-250", obs_title="Herschel SPIRE 250", obs_regime="Infrared", hips_pixel_scale=0.0004, moc_sky_fraction=1.0),
                          dict(ID="CDS/P/allWISE/W3", obs_title="WISE W3", obs_regime="Infrared", hips_pixel_scale=0.0003)]}
     cors = {"Access-Control-Allow-Origin": "*"}
     def moc_route(route):
@@ -1260,11 +1262,12 @@ def test_overlays_cds_maps_in_the_field(page):
         assert pg.locator(".euz-ovl").first.is_visible()
         xr = pg.locator(".euz-ovp").first.locator(".euz-ovr label").evaluate_all("els => els.map(e => e.textContent)")                                # Swift/BAT by energy, the two MAXI maps told apart
         assert not [t for t in xr if "BAT" in t or "MAXI" in t], xr                                                                              # far too coarse: not listed
+        assert not pg.evaluate(f"{V}.ov.recs.filter(r => /herschel/i.test(r.id)).length")                                                          # Herschel is not listed
         assert [t for t in xr if "ROSAT" in t] == ["ROSAT 0.1-0.4 keV", "ROSAT 0.9-2.0 keV"], xr
         assert [t for t in xr if "Twin" in t] == ["Twin map \u00b7 ex/dup/a", "Twin map \u00b7 ex/dup/b"], xr
         # only the maps that cover a small part of the sky were checked, with a 32 x 32 cutout of the whole image each (three at a time); the one without data is gone
         pr = [c for c in cut if c["width"] == ["32"]]
-        assert sorted(c["hips"][0] for c in pr) == ["CDS/P/Herschel/SPIRE-250", "CDS/P/Herschel/color", "cxc/hips/empty", "ex/corner/only", "ex/half/empty", "xmm/pn/color"], pr
+        assert sorted(c["hips"][0] for c in pr) == ["CDS/P/SCUBA/SCUBA-250", "CDS/P/SCUBA/color", "cxc/hips/empty", "ex/corner/only", "ex/half/empty", "xmm/pn/color"], pr
         assert pg.locator("input[data-ov='cxc/hips/empty']").count() == 0 and pg.locator("input[data-ov='xmm/pn/color']").count() == 1
         n = len(moc)
         pg.evaluate(f"{V}.view.s *= 1.01; {V}._queueCatalogs(0)"); pg.wait_for_timeout(1000)
@@ -1346,16 +1349,16 @@ def test_overlays_cds_maps_in_the_field(page):
         # colour composites (PNG) and the fall-back to a colour image when the FITS cutout fails
         pg.wait_for_timeout(150)                                                                                 # (a click right after a drag is swallowed on purpose)
         pg.locator(".euz-ovfloat:has(.euz-ovsl[data-group=submm]) .euz-ovtg").click()                            # unfold the (moved) sub-mm menu
-        pg.locator("input[data-ov='CDS/P/Herschel/color']").check()
-        pg.wait_for_function(f"{V}.ov.layers['CDS/P/Herschel/color'].state === 'ok' && {V}.ov.layers['CDS/P/Herschel/color'].cut", timeout=5000)
-        hq = [c for c in cut if c["hips"] == ["CDS/P/Herschel/color"]]; assert hq and all(c["format"] == ["png"] for c in hq)      # no FITS request for a composite
-        assert pg.evaluate(f"{V}.ov.layers['CDS/P/Herschel/color'].rgb") and not pg.locator(".euz-ovr:has(input[data-ov='CDS/P/Herschel/color']) select").is_visible()
+        pg.locator("input[data-ov='CDS/P/SCUBA/color']").check()
+        pg.wait_for_function(f"{V}.ov.layers['CDS/P/SCUBA/color'].state === 'ok' && {V}.ov.layers['CDS/P/SCUBA/color'].cut", timeout=5000)
+        hq = [c for c in cut if c["hips"] == ["CDS/P/SCUBA/color"]]; assert hq and all(c["format"] == ["png"] for c in hq)      # no FITS request for a composite
+        assert pg.evaluate(f"{V}.ov.layers['CDS/P/SCUBA/color'].rgb") and not pg.locator(".euz-ovr:has(input[data-ov='CDS/P/SCUBA/color']) select").is_visible()
         assert pg.locator(".euz-ovsl[data-group=submm]").evaluate("e => +e.value") == 0.4
         hp = pg.evaluate(f"{V}.toScr({ex}, {ey})")
         def blob():
             return pg.evaluate(f"""(() => {{ const e = {V}; e._render(); const p = e.toScr({ex}, {ey}); const d = e.ctx.getImageData(Math.round(p[0] * e.dpr), Math.round(p[1] * e.dpr), 1, 1).data; return [d[0], d[1], d[2]]; }})()""")
         pg.evaluate(f"{V}.ov.layers['erosita/dr1/count/024'].on = false")
-        on = blob(); pg.evaluate(f"{V}.ov.layers['CDS/P/Herschel/color'].on = false"); off = blob(); pg.evaluate(f"{V}.ov.layers['CDS/P/Herschel/color'].on = true")
+        on = blob(); pg.evaluate(f"{V}.ov.layers['CDS/P/SCUBA/color'].on = false"); off = blob(); pg.evaluate(f"{V}.ov.layers['CDS/P/SCUBA/color'].on = true")
         assert on[0] - off[0] > 20 and on[0] - off[0] > on[1] - off[1] + 10, (on, off)                           # reddish composite on top of the image
         pg.locator("input[data-ov='CDS/P/Planck/R2/HFI/color']").check()
         pg.wait_for_function(f"{V}.ov.layers['CDS/P/Planck/R2/HFI/color'].state === 'ok' && {V}.ov.layers['CDS/P/Planck/R2/HFI/color'].rgb", timeout=5000)
