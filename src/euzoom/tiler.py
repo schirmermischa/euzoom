@@ -59,6 +59,20 @@ def parse_description(desc):
     return out
 
 
+def tiles_from_meta(meta):
+    """Tile numbers of a mosaic from the ImageDescription: every 9-digit number in the values of MERGED_FROM (written by merge_tiles.py: the
+    input file names, e.g. TILE101838031.tif) and of keys that start with TILE (TILES as a JSON list or as a string, TILES / TILE1 / TILE2 ...
+    as FITS-style cards; TILE_INDEX is also accepted). Order kept, duplicates dropped."""
+    out, seen = [], set()
+    for k, v in meta.items():
+        if not (str(k).upper().startswith("TILE") or str(k).upper() == "MERGED_FROM"):
+            continue
+        for n in re.findall(r"(?<!\d)\d{9}(?!\d)", " ".join(str(x) for x in v) if isinstance(v, (list, tuple)) else str(v)):
+            if n not in seen:
+                seen.add(n); out.append(int(n))
+    return out
+
+
 def open_pixels(path):
     """Return (array-like of shape (H, W, C), description string or None)."""
     tif = tifffile.TiffFile(path)
@@ -212,6 +226,9 @@ def tile(input, output, tile_size=512, fmt="jpg", quality=88, title=None, jobs=N
             "width": W, "height": H, "tileSize": T, "format": fmt, "maxLevel": nlev - 1,
             "levels": [{"z": z, "width": w, "height": h} for z, (w, h) in enumerate(sizes)],
             "wcs": wcs}
+    tiles = tiles_from_meta(meta)
+    if tiles:                                                  # the DR1 tiles a mosaic (merge_tiles) is made of: the sky map outlines exactly these
+        info["tiles"] = tiles
     with open(os.path.join(output, "info.json"), "w") as f:
         json.dump(info, f, indent=1)
     key = os.path.basename(os.path.abspath(output))

@@ -1318,7 +1318,22 @@
   };
   // ---- sky globe: constellations + DR1 tiling (orthographic, east to the left, north up)
   var SKYMAP_URL = (function () { try { var s = document.currentScript && document.currentScript.src; return s ? s.replace(/[^\/]*$/, '') + 'skymap.json' : 'skymap.json'; } catch (e) { return 'skymap.json'; } })();
-  P._tileId = function () { var m = /\d{9}/.exec(String(this.opts.title || '') + ' ' + this.src); return m ? +m[0] : null; };
+  // tile numbers of a mosaic (info.json "tiles", read from the TIFF metadata by the tiler): several -> the sky map outlines each of them, no single "this tile"; one -> that tile
+  P._mosaicIds = function () { var t = this.info && this.info.tiles; return t && t.length ? t : null; };
+  P._tileId = function () {
+    var t = this._mosaicIds(); if (t) return t.length === 1 ? +t[0] : null;
+    var m = /\d{9}/.exec(String(this.opts.title || '') + ' ' + this.src); return m ? +m[0] : null;
+  };
+  // the catalogue entries of the mosaic's tiles (all releases), looked up once: {ids: {id: 1}, found: [t, ...], missing: n} or null when this is not a mosaic or none of its tiles is in the sky map
+  P._mosaic = function (g) {
+    var ids = this._mosaicIds(); if (!ids || ids.length < 2 || !g.sky) return null;
+    if (g.mos === undefined || g.mosFor !== ids) {
+      var want = {}, found = [], got = {}; ids.forEach(function (i) { want[i] = 1; });
+      Object.keys(g.sky.tiles).forEach(function (k) { g.sky.tiles[k].forEach(function (t) { if (want[t[0]] && !got[t[0]]) { got[t[0]] = 1; found.push(t); } }); });
+      g.mosFor = ids; g.mos = found.length ? { ids: got, found: found, missing: ids.length - found.length } : null;
+    }
+    return g.mos;
+  };
   P._globeDlg = function () {
     if (this._gd) return this._gd;
     var self = this, g = this._dialog('euz-globe', 'Sky map – DR1 tiling', 460, 660, 70, 40);
@@ -2275,14 +2290,14 @@
       sky.names.forEach(function (n) { var q = proj(n[2], n[3]); if (q[2] && q[0] > 0 && q[0] < w && q[1] > 0 && q[1] < h) ctx.fillText(n[0], q[0], q[1]); });
     }
     // DR1 tiles: exact footprints from the ESA tile table (muted yellow); overlaps show as doubled outlines
-    var id = this._tileId(), skip = null, best = 0.35, self = this;
-    if (id == null) { var hh = g.here; Object.keys(sky.tiles).forEach(function (k) { if (g.off[k]) return; sky.tiles[k].forEach(function (t) { var dd = Math.hypot((t[1] - hh.ra) * Math.cos(hh.dec * D2R), t[2] - hh.dec); if (dd < best) { best = dd; skip = t; } }); }); }
+    var id = this._tileId(), skip = null, best = 0.35, self = this, mos = this._mosaic(g), mid = mos ? mos.ids : {};
+    if (id == null && !mos) { var hh = g.here; Object.keys(sky.tiles).forEach(function (k) { if (g.off[k]) return; sky.tiles[k].forEach(function (t) { var dd = Math.hypot((t[1] - hh.ra) * Math.cos(hh.dec * D2R), t[2] - hh.dec); if (dd < best) { best = dd; skip = t; } }); }); }
     var edge = g.edge = (sky.tileSize || 0.5333) * D2R * R, big = edge > 5; g.skip = skip;
     ctx.fillStyle = big ? 'rgba(190,170,80,.22)' : 'rgba(190,170,80,.6)'; ctx.strokeStyle = 'rgba(205,185,95,.8)'; ctx.lineWidth = 1; ctx.beginPath();
     Object.keys(sky.tiles).forEach(function (k) {
       if (g.off[k] || REL[k]) return;
       sky.tiles[k].forEach(function (t) {
-        if (t === skip || t[0] === id) return;
+        if (t === skip || t[0] === id || mid[t[0]]) return;
         var q = proj(t[1], t[2]); if (!q[2] || q[0] < -90 || q[0] > w + 90 || q[1] < -90 || q[1] > h + 90) return;
         if (!big && edge < 2) { ctx.rect(q[0] - 1, q[1] - 1, 2, 2); return; }
         var f = self._tileCorners(g, t);
@@ -2294,7 +2309,7 @@
       if (g.off[k] || !sky.tiles[k] || !sky.tiles[k].length) return;
       ctx.beginPath();
       sky.tiles[k].forEach(function (t) {
-        if (t === skip || t[0] === id) return;
+        if (t === skip || t[0] === id || mid[t[0]]) return;
         var q = proj(t[1], t[2]); if (!q[2] || q[0] < -90 || q[0] > w + 90 || q[1] < -90 || q[1] > h + 90) return;
         if (!big && edge < 2) { ctx.rect(q[0] - 1, q[1] - 1, 2, 2); return; }
         var f = self._tileCorners(g, t);
@@ -2344,7 +2359,17 @@
     this._globePopPlace(g);
     // this tile (exact footprint from the image WCS) in orange; dark and dashed while it is on the far side of the globe
     g.fp = null;
-    if (g.footprint) {
+    if (mos) {                                                                                      // a mosaic: each of its tiles in orange (hovering still names the tile), dark and dashed on the far side
+      mos.found.forEach(function (t) {
+        var q = proj(t[1], t[2]); if (q[0] < -90 || q[0] > w + 90 || q[1] < -90 || q[1] > h + 90) return;
+        var bk = !q[2];
+        ctx.fillStyle = bk ? 'rgba(110,55,10,.35)' : 'rgba(255,140,20,.55)'; ctx.strokeStyle = bk ? '#8a5a2a' : '#ff8c14'; ctx.lineWidth = 1.5; ctx.setLineDash(bk ? [4, 3] : []);
+        ctx.beginPath();
+        if (edge < 3) { if (!bk) ctx.rect(q[0] - 2, q[1] - 2, 4, 4); }
+        else { var f = self._tileCorners(g, t); if (!f.every(function (p) { return p[2]; })) { ctx.setLineDash([]); return; } f.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.closePath(); }
+        ctx.fill(); if (edge >= 3) ctx.stroke(); ctx.setLineDash([]);
+      });
+    } else if (g.footprint) {
       var f = g.fp = g.footprint.map(function (p) { return proj(p[0], p[1]); });
       ctx.beginPath(); f.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.closePath();
       var back = !proj(g.here.ra, g.here.dec)[2];                                   // centre on the far side: dark and dashed, so it reads as "hidden behind the globe"

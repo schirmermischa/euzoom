@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image
 
 import euzoom
-from euzoom.tiler import parse_description, halve
+from euzoom.tiler import parse_description, halve, tiles_from_meta
 
 
 def test_layout(tiles):
@@ -51,6 +51,29 @@ def test_parse_description_json_and_cards():
     assert parse_description('{"CRPIX1": 1.5}') == {"CRPIX1": 1.5}
     cards = ("CTYPE1  = 'RA---TAN'           / projection".ljust(80) + "CRPIX1  =                 10.5 / ref".ljust(80))
     assert parse_description(cards) == {"CTYPE1": "RA---TAN", "CRPIX1": 10.5}
+
+
+def test_tiles_from_meta():
+    assert tiles_from_meta({"TILES": [102140333, 102140334, 102140333]}) == [102140333, 102140334]                   # JSON list, duplicates dropped
+    assert tiles_from_meta({"TILES": "102140333, 102140334 102140335"}) == [102140333, 102140334, 102140335]
+    assert tiles_from_meta({"TILE1": "102140333 102140334", "TILE2": "102140335", "CRPIX1": 123456789.0}) == [102140333, 102140334, 102140335]
+    assert tiles_from_meta(parse_description("TILES   = 102140333".ljust(80))) == [102140333]                         # FITS card with a number
+    assert tiles_from_meta({"MERGED_FROM": ["TILE101838031.tif", "TILE101838032.tif", "other.tif"],                       # merge_tiles.py
+                            "COMMAND": "merge_tiles.py --images 102140333"}) == [101838031, 101838032]               # COMMAND is not read
+    assert tiles_from_meta({"CRPIX1": 102140333.0, "TILESIZE": "x"}) == []                                            # only keys that start with TILE count
+
+
+def test_mosaic_tile_list_in_info(tmp_path):
+    import tifffile
+    from helpers import make_tiff
+    from euzoom.tiler import tile
+    meta, _ = make_tiff(str(tmp_path / "m.tif"), W=600, H=500)
+    img = tifffile.imread(str(tmp_path / "m.tif"))
+    meta["TILES"] = [102140333, 102140334, 102139832]
+    tifffile.imwrite(str(tmp_path / "m2.tif"), img, description=json.dumps(meta), compression=None)
+    assert tile(str(tmp_path / "m2.tif"), str(tmp_path / "o"), progress=False)["tiles"] == [102140333, 102140334, 102139832]
+    assert json.load(open(tmp_path / "o" / "info.json"))["tiles"] == [102140333, 102140334, 102139832]
+    assert "tiles" not in tile(str(tmp_path / "m.tif"), str(tmp_path / "o1"), progress=False)                          # no list: nothing added
 
 
 def test_versions_in_sync():

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Sky map: a mosaic outlines each of its DR1 tiles in orange instead of one large orange footprint (hovering still names the tile); the tile numbers come from the TIFF `ImageDescription` (`MERGED_FROM` of `merge_tiles.py`, or `TILES`), copied by the tiler to `info.json` (`tiles`).
 - Overlays: Herschel maps (PACS, SPIRE, colour composite) are no longer listed.
 - Overlays: the field check counts only data inside the image itself (it used to count the larger square around it, so maps next to the field were listed and then said "no data in this field").
 - Overlays: surveys covering 40-98 % of the sky (they used to be listed unchecked) are now checked against the field too, and maps whose check fails are no longer listed.

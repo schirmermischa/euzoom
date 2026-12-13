@@ -675,6 +675,35 @@ def _search(pg, text):
     pg.locator(".euz-gq").press("Enter")
 
 
+def test_globe_mosaic_outlines_its_tiles(page):
+    """A mosaic (info.tiles, read from the TIFF metadata) is outlined tile by tile in orange; hovering still names the tile under the pointer."""
+    pg, _, _ = page
+    _open_globe(pg)
+    g = f"{V}._gd"
+    pg.wait_for_function(f"{g}.info.textContent.startsWith('15°')", timeout=8000)                                         # the opening animation is over
+    ids = pg.evaluate(f"{g}.sky.tiles.EWS.slice(0, 3).map(t => t[0])")
+    pg.locator(".euz-globe input[data-layer=stars]").uncheck()
+    try:
+        pg.evaluate(f"{{const v = {V}, g = {g}, t = g.sky.tiles.EWS[0]; cancelAnimationFrame(g._raf); v.info.tiles = {ids}; g.mos = undefined; g.st.lam = t[1] * Math.PI / 180; g.st.phi = t[2] * Math.PI / 180; g.st.R = 1500; v._globeDraw(); }}")
+        assert pg.evaluate(f"[{g}.mos.found.length, {g}.mos.missing, {g}.fp]") == [3, 0, None]                          # the tiles, not the image footprint
+        px = pg.evaluate("""(() => { const c = document.querySelector('.euz-gcv'); return Array.from(c.getContext('2d').getImageData(c.width / 2 | 0, c.height / 2 | 0, 1, 1).data); })()""")
+        assert px[0] > 110 and px[0] > px[2] + 80 and px[1] < 0.7 * px[0], px                                                # orange at the centre of the first tile
+        # the second tile is orange too, the pixel beside the third tile's centre is not the plain yellow of the catalogue
+        q = pg.evaluate(f"(() => {{ const t = {g}.sky.tiles.EWS[1], p = {g}.proj(t[1], t[2]); const c = document.querySelector('.euz-gcv'), d = c.getContext('2d').getImageData(Math.round(p[0] * c.width / c.clientWidth), Math.round(p[1] * c.height / c.clientHeight), 1, 1).data; return Array.from(d); }})()")
+        assert q[0] > 110 and q[0] > q[2] + 80 and q[1] < 0.7 * q[0], q
+        cb = pg.locator(".euz-gcv").bounding_box()
+        pg.mouse.move(cb["x"] + cb["width"] / 2, cb["y"] + cb["height"] / 2, steps=3)
+        tip = pg.locator(".euz-gtip")
+        tip.wait_for(state="visible", timeout=3000)
+        assert tip.inner_text() == f"Tile {ids[0]} \u00b7 EWS", tip.inner_text()                                         # the usual tile label, not "this tile"
+        # a mosaic whose tiles are not in the sky map falls back to the single image footprint
+        pg.evaluate(f"{{const v = {V}, g = {g}; v.info.tiles = [900000001, 900000002]; g.mos = undefined; v._globeDraw(); }}")
+        assert pg.evaluate(f"{g}.mos") is None and pg.evaluate(f"{g}.fp.length") == 4
+    finally:
+        pg.evaluate(f"{{const v = {V}, g = {g}; delete v.info.tiles; g.mos = undefined; }}")
+        pg.locator(".euz-globe input[data-layer=stars]").check()
+
+
 def test_globe_search_names_coordinates_and_tiles(page):
     pg, _, _ = page
     _open_globe(pg)

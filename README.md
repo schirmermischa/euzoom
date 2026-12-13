@@ -43,6 +43,13 @@ The globe button (🌐, last button of the menu) opens a sky map with the conste
 (muted yellow); it starts with the whole sphere and zooms to a 15° × 15° field centred on the displayed tile (orange, its exact
 footprint from the image WCS). Drag rotates, the wheel zooms, a double click returns to the tile. Disable with `data-skymap="none"`.
 
+A mosaic (for example from `merge_tiles`) is not one big orange tile: every DR1 tile it is made of is outlined in orange, and hovering
+still names the tile under the pointer. The tile numbers are read, not measured, from the TIFF metadata: `merge_tiles.py` already writes them (its `MERGED_FROM` entry, the input
+file names `TILE<number>.tif`); otherwise the `ImageDescription` JSON can get a
+`"TILES"` entry (a list of the 9-digit tile numbers or one string of them; FITS-style cards `TILES`, `TILE1`, `TILE2`, ... work too, every key
+starting with `TILE`). `euzoom tile` copies them to `info.json` as `"tiles"`. Without the entry, or if none of its tiles is in the sky map,
+the image footprint is drawn as before. A one-tile list also names the displayed tile (instead of looking for nine digits in the title).
+
 The data are in `skymap.json` next to `euzoom.js` (`euzoom tile` and `scripts/build_wp.sh` copy it; override the URL with
 `data-skymap="…"`). It is built by `scripts/make_tiling.py` from the DR1 tile-metadata tables, which also writes
 `data/DR1_tiling.fits` (`TILE_INDEX`, `RA`, `DEC`, corners `RA1..4`/`DEC1..4`, `PARENT`; one row per tile and parent: EWS, EDF-N, EDF-S, EDF-F,
