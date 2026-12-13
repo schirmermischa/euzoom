@@ -1213,6 +1213,7 @@ def test_overlays_cds_maps_in_the_field(page):
                       dict(ID="ex/dup/b", obs_title="Twin map", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=1.0),
                       dict(ID="xmm/pn/color", obs_title="XMM PN colour", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=0.02),            # pointed: data in this field
                       dict(ID="ex/half/empty", obs_title="Half-sky survey, not here", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=0.6),     # covers 60 % of the sky, but not this field: checked, dropped
+                      dict(ID="ex/corner/only", obs_title="Data only outside the image", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=0.3),    # data in a corner of the circumscribing square, not in the image: dropped
                       dict(ID="cxc/hips/empty", obs_title="Chandra elsewhere", obs_regime="X-ray", hips_pixel_scale=0.0001, moc_sky_fraction=0.001)],    # pointed: no data here, to be dropped
             "Radio": [dict(ID="CDS/P/RACS-low", obs_title="RACS low", obs_regime="Radio", hips_pixel_scale=0.0007, moc_sky_fraction=1.0)],
             "Millimeter": [dict(ID="CDS/P/Planck/R2/HFI/color", obs_title="Planck HFI colour", obs_regime="Millimeter", hips_pixel_scale=0.03, moc_sky_fraction=1.0)],     # FITS cutout fails: falls back to the colour image
@@ -1232,6 +1233,8 @@ def test_overlays_cds_maps_in_the_field(page):
         g = 1000 * np.exp(-((xx - 0.7 * W) ** 2 + (yy - 0.4 * H) ** 2) / (2 * (0.06 * W) ** 2)) + 1          # one blob, right of and above the centre (row 0 = top)
         if q["hips"][0] in ("CDS/P/RACS-low", "cxc/hips/empty", "ex/half/empty") or W == H == 128 and q["hips"][0] == "erosita/dr1/count/024":    # no data at all / data only in the right half of the field
             g = np.full((H, W), np.nan) if q["hips"][0] in ("CDS/P/RACS-low", "cxc/hips/empty", "ex/half/empty") else np.where(xx >= W / 2, g, np.nan)
+        if q["hips"][0] == "ex/corner/only":
+            g = np.where((xx < 2) & (yy < 2), 5.0, np.nan)
         if q["format"][0] == "png":                                                                              # a colour composite: reddish blob on black, no data (black) in the left half of the field
             rgb = np.zeros((H, W, 3), dtype="uint8"); m = np.nan_to_num(g > 20) & (xx >= (W / 2 if W == H == 128 else 0)); rgb[m] = (200, 60, 60)
             b2 = io.BytesIO(); Image.fromarray(rgb, "RGB").save(b2, "PNG")
@@ -1261,7 +1264,7 @@ def test_overlays_cds_maps_in_the_field(page):
         assert [t for t in xr if "Twin" in t] == ["Twin map \u00b7 ex/dup/a", "Twin map \u00b7 ex/dup/b"], xr
         # only the maps that cover a small part of the sky were checked, with a 32 x 32 cutout of the whole image each (three at a time); the one without data is gone
         pr = [c for c in cut if c["width"] == ["32"]]
-        assert sorted(c["hips"][0] for c in pr) == ["CDS/P/Herschel/SPIRE-250", "CDS/P/Herschel/color", "cxc/hips/empty", "ex/half/empty", "xmm/pn/color"], pr
+        assert sorted(c["hips"][0] for c in pr) == ["CDS/P/Herschel/SPIRE-250", "CDS/P/Herschel/color", "cxc/hips/empty", "ex/corner/only", "ex/half/empty", "xmm/pn/color"], pr
         assert pg.locator("input[data-ov='cxc/hips/empty']").count() == 0 and pg.locator("input[data-ov='xmm/pn/color']").count() == 1
         n = len(moc)
         pg.evaluate(f"{V}.view.s *= 1.01; {V}._queueCatalogs(0)"); pg.wait_for_timeout(1000)

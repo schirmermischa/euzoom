@@ -715,18 +715,24 @@
     var self = this, o = this.ov, ce = this.imgToWorld(this.W / 2, this.H / 2), F = Math.hypot(this.W, this.H) * this.wcs.pixelScaleArcsec / 3600 * 1.05, todo = [], run = 0, tick = null;
     o.recs.forEach(function (r) {
       if (ovWide(r) || o.probe[r.id]) return;
-      var key = 'euz-ovp|' + r.id + '|' + ce[0].toFixed(2) + ',' + ce[1].toFixed(2), v = null;
+      var key = 'euz-ovq|' + r.id + '|' + ce[0].toFixed(2) + ',' + ce[1].toFixed(2), v = null;
       try { v = root.sessionStorage.getItem(key); } catch (e) { v = null; }
       if (v === 'yes' || v === 'no') { o.probe[r.id] = v; return; }
       o.probe[r.id] = 'pending'; todo.push([r, key]);
     });
+    function inside(f) {      // data inside the image itself, not just in the larger square that circumscribes the rotated image
+      var g = ovGrey(f), C = { ra: ce[0], dec: ce[1], F: F, W: f.w, H: f.h }, i, j, pt;
+      if (!g.nc) return false;
+      for (j = 0; j < f.h; j++) for (i = 0; i < f.w; i++) if (g.cov[j * f.w + i]) { pt = self._ovToImg(C, i + 0.5, j + 0.5); if (pt && pt[0] >= 0 && pt[1] >= 0 && pt[0] <= self.W && pt[1] <= self.H) return true; }
+      return false;
+    }
     function later() { clearTimeout(tick); tick = setTimeout(function () { var a = document.activeElement; if (a && a.classList && a.classList.contains('euz-ovlv')) { later(); return; } self._ovCount(); self._ovRender(); }, 250); }
     function next() {
       while (run < 3 && todo.length) {
         (function (it) {
           var r = it[0], ps = { id: r.id, rgb: r.rgb, tok: 0, grp: r.grp }; run++;
           ovLoad(self, ps, 0, 32, 32, F, ce[0], ce[1]).then(function (f) {
-            o.probe[r.id] = f && ovGrey(f).nc > 0 ? 'yes' : 'no'; r.rgb = ps.rgb;
+            o.probe[r.id] = f && inside(f) ? 'yes' : 'no'; r.rgb = ps.rgb;
             try { root.sessionStorage.setItem(it[1], o.probe[r.id]); } catch (e) { /* storage off */ }
           }).catch(function () { o.probe[r.id] = 'err'; }).then(function () { run--; later(); next(); });
         })(todo.shift());
