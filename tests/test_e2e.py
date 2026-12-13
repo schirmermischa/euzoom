@@ -104,6 +104,32 @@ def test_readout_has_both_formats(page):
     assert "RA:" in t and "x,y:" in t and ":" not in t.split("Dec:")[0].replace("RA:", "") and "Move the cursor" not in t
 
 
+def test_page_keys_pan_one_screen_minus_50px(page):
+    pg, _, _ = page
+    pg.evaluate(f"{V}.fit()")
+    pg.evaluate(f"{V}.view.s *= 8; {V}._clamp(); {V}._draw()")          # zoomed in, so there is room to pan
+    pg.evaluate(f"{V}.panBy(0, 0)")
+    pg.evaluate(f"{V}.box.focus()")
+    h, w = pg.evaluate(f"[{V}.h, {V}.w]")
+    def centre():
+        return pg.evaluate(f"[{V}.view.cx * {V}.view.s, {V}.view.cy * {V}.view.s]")
+    c0 = centre()
+    pg.keyboard.press("PageDown")
+    c1 = centre()
+    assert c1[1] - c0[1] == pytest.approx(h - 50, abs=1) and c1[0] == pytest.approx(c0[0], abs=1)
+    pg.keyboard.press("PageUp")
+    assert centre()[1] == pytest.approx(c0[1], abs=1)
+    pg.keyboard.press("Shift+ArrowRight")
+    c2 = centre()
+    assert c2[0] - c0[0] == pytest.approx(w - 50, abs=1) and c2[1] == pytest.approx(c0[1], abs=1)
+    pg.keyboard.press("Shift+ArrowLeft")
+    assert centre()[0] == pytest.approx(c0[0], abs=1)
+    pg.keyboard.press("Shift+ArrowDown")
+    assert centre()[1] - c0[1] == pytest.approx(h - 50, abs=1)
+    pg.keyboard.press("ArrowUp")                                         # plain arrows are still small steps
+    assert centre()[1] - c0[1] == pytest.approx(h - 50 - 80, abs=1)
+
+
 def test_wheel_zoom_is_smooth(page):
     pg, _, _ = page
     pg.evaluate(f"{V}.fit()")

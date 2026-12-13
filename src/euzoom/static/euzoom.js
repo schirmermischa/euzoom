@@ -2601,7 +2601,9 @@
       if (e.key === 'Escape') { var dd = self._dd, td = self._td; if (dd && dd.visible()) dd.close(); else if (td && td.visible()) td.close(); else self._unpin(); return; }
       if (e.target.closest && e.target.closest('.euz-dlg')) return;            // typing/arrows inside a dialog do not move the image
       var s = 80, m = { ArrowLeft: [s, 0], ArrowRight: [-s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }[e.key];
+      if (m && e.shiftKey) { var fx = Math.max(0, self.w - 50), fy = Math.max(0, self.h - 50); m = [m[0] && Math.sign(m[0]) * fx, m[1] && Math.sign(m[1]) * fy]; }   // Shift+arrow: one screenful minus 50 px
       if (m) { self.panBy(m[0], m[1]); e.preventDefault(); }
+      else if (e.key === 'PageUp' || e.key === 'PageDown') { self.panBy(0, (e.key === 'PageUp' ? 1 : -1) * Math.max(0, self.h - 50)); e.preventDefault(); }   // one screenful minus 50 px
       else if (e.key === '+' || e.key === '=') self.zoomStep(1); else if (e.key === '-') self.zoomStep(-1);
       else if (e.key === '0' || e.key === 'Home') self.fit();
     });

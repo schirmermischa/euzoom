@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Image viewer: Page Up/Down pan up/down by one screen height minus 50 px; Shift+arrow keys do the same in all four directions.
 - Overlays: the map list is made once for the whole image; pointed observations and small surveys (registry sky fraction below 40 %) are listed only if a 32 x 32 cutout of the image holds data (three requests at a time, remembered per session); optional `data-overlays-prefetch="true"` does the registry query and the checks in the background after loading.
 - Overlays: menus start folded and can be dragged by any part of the card except the controls and the list (⋮⋮ marks the grip); the overlay button is a toggle and the overlays stay on the image when the menus are closed ("Clear" removes them); contour levels are fixed per map for the whole field (from the whole-field cutout), shown in a box and editable; the value of each overlay map under the cursor is shown in the status bar; colour composites (e.g. Herschel RGB) are read as PNG, and a map whose FITS cutout fails is tried as a colour image.
 - Overlays: cutouts are read as FITS (uncovered pixels are told from empty ones, and the stretch no longer breaks on sparse X-ray maps); a ticked map reports how much of the field it covers ("no data in this field" stops further requests) and flashes the covered area in the navigator for two seconds (click the text to repeat); per-view notes ("data in 40% of the view", "no signal in this view").

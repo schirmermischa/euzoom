@@ -106,7 +106,7 @@ JS API: `const v = EuZoom.create(el, opts)`, then `v.centerOn(ra, dec, fovDeg)`,
 
 ## Viewer
 
-- Pan: drag, arrow keys. Zoom: the wheel and trackpad zoom continuously around the cursor (about 10 % per wheel notch, eased); `+`/`-`, double-click and the buttons step through fixed magnifications (powers of two, i.e. 1:4, 1:2, 1:1, 2:1, ... image pixels per display pixel, plus fit-to-window); pinch zooms freely. `0` fits.
+- Pan: drag, arrow keys (80 px); Page Up/Down and Shift+arrow keys move one screenful minus 50 px. Zoom: the wheel and trackpad zoom continuously around the cursor (about 10 % per wheel notch, eased); `+`/`-`, double-click and the buttons step through fixed magnifications (powers of two, i.e. 1:4, 1:2, 1:1, 2:1, ... image pixels per display pixel, plus fit-to-window); pinch zooms freely. `0` fits.
 - Touch: one finger pans, two fingers pinch-zoom, double-tap zooms in a step (the sky map: double-tap resets, `+`/`−` in its header). On a phone the viewer is at most 80 % of the screen height: it takes every swipe, so the rest of the page stays reachable above and below it.
 - Status bar: sexagesimal **and** decimal RA/Dec, pixel x,y (FITS convention), zoom factor, arcsec per display pixel, field of view. Click copies the decimal coordinates. A scale bar is drawn too.
 - Fullscreen and in-page fading navigator (lower right), as in euniverse.
