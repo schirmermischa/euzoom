@@ -1200,16 +1200,21 @@ def test_overlays_cds_maps_in_the_field(page):
     pg.evaluate("document.querySelectorAll('.euz-dlg .euz-dx').forEach(b => { if (b.offsetParent) b.click(); })")      # the page is shared: close dialogs left open by earlier tests
     pg.evaluate("try { sessionStorage.clear(); } catch (e) { }"); pg.evaluate(f"{V}.fit()")
     moc, cut = [], []
-    recs = {"X-ray": [dict(ID="erosita/dr1/count/024", obs_title="eROSITA-DE DR1 Band 024 (0.2-2.3 keV) Count Image", obs_regime="X-ray", hips_pixel_scale=0.00179, moc_sky_fraction=0.5),
-                      dict(ID="erosita/dr1/exposure/024", obs_title="eROSITA-DE DR1 Band 024 (0.2-2.3 keV) Exposure Image", obs_regime="X-ray", hips_pixel_scale=0.00179, moc_sky_fraction=0.5),
+    recs = {"X-ray": [dict(ID="erosita/dr1/count/024", obs_title="eROSITA-DE DR1 Band 024 (0.2-2.3 keV) Count Image", obs_regime="X-ray", hips_pixel_scale=0.00179, moc_sky_fraction=1.0),
+                      dict(ID="erosita/dr1/exposure/024", obs_title="eROSITA-DE DR1 Band 024 (0.2-2.3 keV) Exposure Image", obs_regime="X-ray", hips_pixel_scale=0.00179, moc_sky_fraction=1.0),
                       dict(ID="ov-gso/P/BAT/100-150keV", obs_title="Swift/BAT 100-150keV", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
                       dict(ID="ov-gso/P/BAT/14-20keV", obs_title="Swift/BAT 14-20keV", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
                       dict(ID="ov-gso/P/BAT/20-24keV", obs_title="Swift/BAT 20-24keV", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
                       dict(ID="JAXA/P/MAXI/GSC/Image", obs_title="MAXI GSC", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
                       dict(ID="JAXA/P/MAXI/GSC/Image/forBrightSource", obs_title="MAXI GSC", obs_regime="X-ray", hips_pixel_scale=0.0143, moc_sky_fraction=1.0),
+                      dict(ID="ex/ROSAT/hard", obs_title="ROSAT 0.9-2.0 keV", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=1.0),
+                      dict(ID="ex/ROSAT/soft", obs_title="ROSAT 0.1-0.4 keV", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=1.0),
+                      dict(ID="ex/dup/a", obs_title="Twin map", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=1.0),
+                      dict(ID="ex/dup/b", obs_title="Twin map", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=1.0),
                       dict(ID="xmm/pn/color", obs_title="XMM PN colour", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=0.02),            # pointed: data in this field
+                      dict(ID="ex/half/empty", obs_title="Half-sky survey, not here", obs_regime="X-ray", hips_pixel_scale=0.0009, moc_sky_fraction=0.6),     # covers 60 % of the sky, but not this field: checked, dropped
                       dict(ID="cxc/hips/empty", obs_title="Chandra elsewhere", obs_regime="X-ray", hips_pixel_scale=0.0001, moc_sky_fraction=0.001)],    # pointed: no data here, to be dropped
-            "Radio": [dict(ID="CDS/P/RACS-low", obs_title="RACS low", obs_regime="Radio", hips_pixel_scale=0.0007, moc_sky_fraction=0.8)],
+            "Radio": [dict(ID="CDS/P/RACS-low", obs_title="RACS low", obs_regime="Radio", hips_pixel_scale=0.0007, moc_sky_fraction=1.0)],
             "Millimeter": [dict(ID="CDS/P/Planck/R2/HFI/color", obs_title="Planck HFI colour", obs_regime="Millimeter", hips_pixel_scale=0.03, moc_sky_fraction=1.0)],     # FITS cutout fails: falls back to the colour image
             "Infrared": [dict(ID="CDS/P/Herschel/SPIRE-250", obs_title="Herschel SPIRE 250", obs_regime="Infrared", hips_pixel_scale=0.001, moc_sky_fraction=0.03),
                          dict(ID="CDS/P/Herschel/color", obs_title="Herschel RGB composition", obs_regime="Infrared", hips_pixel_scale=0.001, hips_tile_format="png jpeg", moc_sky_fraction=0.02),
@@ -1225,8 +1230,8 @@ def test_overlays_cds_maps_in_the_field(page):
         W, H = int(q["width"][0]), int(q["height"][0])
         yy, xx = np.mgrid[0:H, 0:W]
         g = 1000 * np.exp(-((xx - 0.7 * W) ** 2 + (yy - 0.4 * H) ** 2) / (2 * (0.06 * W) ** 2)) + 1          # one blob, right of and above the centre (row 0 = top)
-        if q["hips"][0] in ("CDS/P/RACS-low", "cxc/hips/empty") or W == H == 128 and q["hips"][0] == "erosita/dr1/count/024":    # no data at all / data only in the right half of the field
-            g = np.full((H, W), np.nan) if q["hips"][0] in ("CDS/P/RACS-low", "cxc/hips/empty") else np.where(xx >= W / 2, g, np.nan)
+        if q["hips"][0] in ("CDS/P/RACS-low", "cxc/hips/empty", "ex/half/empty") or W == H == 128 and q["hips"][0] == "erosita/dr1/count/024":    # no data at all / data only in the right half of the field
+            g = np.full((H, W), np.nan) if q["hips"][0] in ("CDS/P/RACS-low", "cxc/hips/empty", "ex/half/empty") else np.where(xx >= W / 2, g, np.nan)
         if q["format"][0] == "png":                                                                              # a colour composite: reddish blob on black, no data (black) in the left half of the field
             rgb = np.zeros((H, W, 3), dtype="uint8"); m = np.nan_to_num(g > 20) & (xx >= (W / 2 if W == H == 128 else 0)); rgb[m] = (200, 60, 60)
             b2 = io.BytesIO(); Image.fromarray(rgb, "RGB").save(b2, "PNG")
@@ -1240,10 +1245,10 @@ def test_overlays_cds_maps_in_the_field(page):
     try:
         assert pg.locator(".euz-ov").count() == 0 and not moc                                                  # nothing is requested until the button is used
         pg.locator(".euz-btn[aria-label^=Overlays]").click()
-        pg.wait_for_function("document.querySelectorAll('.euz-ovr').length === 11", timeout=5000)               # exposure map and the WISE map are dropped
+        pg.wait_for_function("document.querySelectorAll('.euz-ovr').length === 10", timeout=5000)               # exposure map and the WISE map are dropped
         assert {m["obs_regime"][0] for m in moc} == {"X-ray", "Radio", "Millimeter", "Infrared"} and all(m["dataproduct_type"] == ["image"] for m in moc)
-        assert pg.locator(".euz-ovtg").evaluate_all("els => els.map(e => e.textContent.replace(/^\\S+\\s/, ''))") == ["X-ray (7)", "Sub-mm / far-IR (3)", "Radio (1)"]
-        assert "11 maps" in pg.locator(".euz-ovm").text_content()
+        assert pg.locator(".euz-ovtg").evaluate_all("els => els.map(e => e.textContent.replace(/^\\S+\\s/, ''))") == ["X-ray (6)", "Sub-mm / far-IR (3)", "Radio (1)"]
+        assert "10 maps" in pg.locator(".euz-ovm").text_content()
         # three stacked sections, each with its own slider in a header outside the scrolling list; defaults: contours 100 %
         assert pg.locator(".euz-ovp").count() == 3 and pg.locator(".euz-ovsl").count() == 3 and pg.locator(".euz-ovl .euz-ovsl").count() == 0
         assert pg.locator(".euz-ovsl").evaluate_all("els => els.map(e => +e.value)") == [1, 1, 1]
@@ -1251,11 +1256,12 @@ def test_overlays_cds_maps_in_the_field(page):
         pg.locator(".euz-ovtg").first.click()
         assert pg.locator(".euz-ovl").first.is_visible()
         xr = pg.locator(".euz-ovp").first.locator(".euz-ovr label").evaluate_all("els => els.map(e => e.textContent)")                                # Swift/BAT by energy, the two MAXI maps told apart
-        assert [t for t in xr if "BAT" in t] == ["Swift/BAT 14-20keV", "Swift/BAT 20-24keV", "Swift/BAT 100-150keV"], xr
-        assert [t for t in xr if "MAXI" in t] == ["MAXI GSC \u00b7 JAXA/P/MAXI/GSC/Image", "MAXI GSC \u00b7 JAXA/P/MAXI/GSC/Image/forBrightSource"], xr
+        assert not [t for t in xr if "BAT" in t or "MAXI" in t], xr                                                                              # far too coarse: not listed
+        assert [t for t in xr if "ROSAT" in t] == ["ROSAT 0.1-0.4 keV", "ROSAT 0.9-2.0 keV"], xr
+        assert [t for t in xr if "Twin" in t] == ["Twin map \u00b7 ex/dup/a", "Twin map \u00b7 ex/dup/b"], xr
         # only the maps that cover a small part of the sky were checked, with a 32 x 32 cutout of the whole image each (three at a time); the one without data is gone
         pr = [c for c in cut if c["width"] == ["32"]]
-        assert sorted(c["hips"][0] for c in pr) == ["CDS/P/Herschel/SPIRE-250", "CDS/P/Herschel/color", "cxc/hips/empty", "xmm/pn/color"], pr
+        assert sorted(c["hips"][0] for c in pr) == ["CDS/P/Herschel/SPIRE-250", "CDS/P/Herschel/color", "cxc/hips/empty", "ex/half/empty", "xmm/pn/color"], pr
         assert pg.locator("input[data-ov='cxc/hips/empty']").count() == 0 and pg.locator("input[data-ov='xmm/pn/color']").count() == 1
         n = len(moc)
         pg.evaluate(f"{V}.view.s *= 1.01; {V}._queueCatalogs(0)"); pg.wait_for_timeout(1000)
@@ -1384,8 +1390,8 @@ def test_overlays_skip_coarse_maps(page):
     """Maps whose estimated resolution (2.5 HiPS pixels) is coarser than data-overlays-min-res (default 5 arcmin) are not listed."""
     import json
     pg, _, _ = page
-    recs = [dict(ID="ex/fine", obs_title="Fine", obs_regime="Millimeter", hips_pixel_scale=0.0007, moc_sky_fraction=0.8),
-            dict(ID="ex/edge", obs_title="Edge", obs_regime="Millimeter", hips_pixel_scale=0.0286, moc_sky_fraction=0.8),       # 4.3'
+    recs = [dict(ID="ex/fine", obs_title="Fine", obs_regime="Millimeter", hips_pixel_scale=0.0007, moc_sky_fraction=1.0),
+            dict(ID="ex/edge", obs_title="Edge", obs_regime="Millimeter", hips_pixel_scale=0.0286, moc_sky_fraction=1.0),       # 4.3'
             dict(ID="ex/coarse", obs_title="Coarse", obs_regime="Millimeter", hips_pixel_scale=0.0573, moc_sky_fraction=1.0),   # 8.6'
             dict(ID="ex/haslam", obs_title="Coarse 2", obs_regime="Millimeter", hips_pixel_scale=0.1145, moc_sky_fraction=1.0)]
     def moc_route(route):
@@ -1413,7 +1419,7 @@ def test_overlays_radio_allowlist(page):
     pg, _, _ = page
     ids = ["NRAO/P/VLASS-Quicklook-MedianStack", "astron.nl/P/lotss_dr2_low", "CSIRO/P/RACS/mid/I", "CDS/P/NVSS", "astron.nl/P/tgssadr", "CDS/P/WENSS", "CDS/P/SUMSS", "CDS/P/FIRST",
            "CDS/P/VLSSr", "ov-gso/P/GLEAM/072-103", "CDS/P/THOR/HI", "ov-gso/P/EFFELSBERG/21cm", "CDS/P/Haslam408", "ov-gso/P/CGPS/VGPS/CONT"]
-    recs = [dict(ID=i, obs_title=i, obs_regime="Radio", hips_pixel_scale=0.0007, moc_sky_fraction=0.8) for i in ids]
+    recs = [dict(ID=i, obs_title=i, obs_regime="Radio", hips_pixel_scale=0.0007, moc_sky_fraction=1.0) for i in ids]
     def moc_route(route):
         body = recs if "Radio" in route.request.url else []
         route.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body=json.dumps(body))

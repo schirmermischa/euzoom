@@ -586,6 +586,8 @@
   var OV_LEVELS = [70, 110, 150, 190];
   // Radio: Euclid sees the extragalactic sky, so only the surveys that matter there are listed (AGN, radio galaxies, cluster halos and relics): VLASS, LoTSS, RACS, FIRST, NVSS, TGSS, WENSS, SUMSS.
   var OV_RADIO = /VLASS|LoTSS|RACS|(^|[\/_-])FIRST([\/_-]|$)|NVSS|TGSS|WENSS|SUMSS/i;
+  // X-ray: Swift/BAT (about 20' PSF) and MAXI GSC (about 1.5 deg) are far too coarse, although their HiPS pixels are small.
+  var OV_XRAY_SKIP = /BAT|MAXI/i;
   function ovGroup(rec) {
     var rg = [].concat(rec.obs_regime || []).join(' '), tx = (rec.ID || '') + ' ' + (rec.obs_title || '');
     if (/x-?ray/i.test(rg)) return 'xray';
@@ -687,7 +689,7 @@
       if (o.q !== nq) return;
       var seen = {}, recs = [], coarse = 0, minRes = self.opts.overlaysMinRes != null && isFinite(self.opts.overlaysMinRes) ? self.opts.overlaysMinRes : 5;
       [].concat.apply([], arrs).forEach(function (r) {
-        var grp = ovGroup(r); if (!grp || !r.ID || seen[r.ID] || (grp === 'radio' && !OV_RADIO.test(r.ID)) || /exposure|\/exp(\/|$)|_exp\b/i.test(r.ID + ' ' + (r.obs_title || ''))) return;
+        var grp = ovGroup(r); if (!grp || !r.ID || seen[r.ID] || (grp === 'radio' && !OV_RADIO.test(r.ID)) || (grp === 'xray' && OV_XRAY_SKIP.test(r.ID + ' ' + (r.obs_title || ''))) || /exposure|\/exp(\/|$)|_exp\b/i.test(r.ID + ' ' + (r.obs_title || ''))) return;
         var fr = parseFloat([].concat(r.moc_sky_fraction === undefined ? '' : r.moc_sky_fraction)[0]);
         var ps0 = +[].concat(r.hips_pixel_scale || 0)[0] || 0;
         if (minRes > 0 && ps0 * 3600 / 60 * 2.5 > minRes) { seen[r.ID] = 1; coarse++; return; }   // beam ~ 2.5 HiPS pixels (the registry has no beam size): too coarse to be worth overlaying
@@ -702,9 +704,9 @@
   };
   // maps that cover a large part of the sky (eROSITA, ROSAT, Planck, NVSS, ...) are listed as they are; the others (pointed observations, small surveys) are listed only when a small
   // cutout of the whole image really holds data. At most three requests run at a time, each is a few kB; results are remembered for the session.
-  var OV_WIDE = 0.4;
+  var OV_WIDE = 0.98;      // only (nearly) all-sky maps are listed without a check: surveys covering 40-90 % of the sky can still miss the field
   function ovWide(r) { return r.frac !== null && r.frac >= OV_WIDE; }
-  P._ovShown = function (r) { var o = this.ov, st = o.probe[r.id], ly = o.layers[r.id]; return ovWide(r) || st === 'yes' || st === 'err' || !!(ly && ly.on); };
+  P._ovShown = function (r) { var o = this.ov, st = o.probe[r.id], ly = o.layers[r.id]; return ovWide(r) || st === 'yes' || !!(ly && ly.on); };
   P._ovCount = function () {
     var self = this, o = this.ov, n = o.recs.filter(function (r) { return self._ovShown(r); }).length, pend = o.recs.filter(function (r) { return !ovWide(r) && o.probe[r.id] === 'pending'; }).length;
     this._ovMsg(pend ? 'Checking ' + pend + ' more maps for data in this field… (' + n + ' listed)' : n ? n + ' maps cover this field' + (o.coarse ? ' (' + o.coarse + ' coarser than ' + (this.opts.overlaysMinRes != null && isFinite(this.opts.overlaysMinRes) ? this.opts.overlaysMinRes : 5) + '′ left out)' : '') : 'No maps found for this field');
