@@ -19,6 +19,14 @@ Made for the 16-bit RGB TIFFs written by [eummy](https://pypi.org/project/eummy)
     #   TILE102140334.zip             tile folder for WordPress (unpack into wp-content/uploads/euzoom/)
     #   TILE102140334_INSTALL.txt     the three WordPress steps
 
+Several inputs can be given, as tile numbers, tile directories or TIFF files, and are built one after the other into the same `web/` folder:
+
+    euzoom-site 101793111 101793119 101773111 NGC6543/NGC6543.tif
+
+A bare number N is the directory `./N/` of the present working directory (holding `N.tif` or `TILEN.tif`, the eummy layout). All inputs are checked
+before anything is built; a build that fails is reported and the others still run (exit status 1). `euzoom-wp.zip` is written once per output folder;
+`--name` and `--title` need a single input.
+
 It takes the MER catalogue table(s) of a tile from the shipped map `static/mer_tables.json` (made by `scripts/map_mer_tables.py`); without an entry it asks the ESA archive which table(s) hold sources at the tile centre (DR1 has five: wide/deep × survey/mode, plus deep_visits) and bakes the result into the page as `data-euclid-table` (and `euclid_table="…"` in the WordPress shortcode), so the viewer queries only those tables. `--euclid-table T1,T2` sets them by hand, `--no-probe` skips the lookup (the viewer then uses its default wide_survey + deep_survey). `-o DIR` writes to another folder, `--serve` opens the page locally with the catalogue proxy, `--no-wordpress` skips the plugin files;
 tiling options (`--format`, `--quality`, `--tile-size`, `--tmpdir`, `--jobs`, `--force`) as for `euzoom tile`.
 
@@ -113,7 +121,7 @@ JS API: `const v = EuZoom.create(el, opts)`, then `v.centerOn(ra, dec, fovDeg)`,
 
 ## Viewer
 
-- Pan: drag, arrow keys (80 px); Page Up/Down and Shift+arrow keys move one screenful minus 50 px. Zoom: the wheel and trackpad zoom continuously around the cursor (about 10 % per wheel notch, eased); `+`/`-`, double-click and the buttons step through fixed magnifications (powers of two, i.e. 1:4, 1:2, 1:1, 2:1, ... image pixels per display pixel, plus fit-to-window); pinch zooms freely. `0` fits.
+- Pan: drag, arrow keys (a tap steps 80 px, holding the key glides smoothly); Page Up/Down and Shift+arrow keys move one screenful minus 50 px. Zoom: the wheel and trackpad zoom continuously around the cursor (about 10 % per wheel notch, eased); `+`/`-`, double-click and the buttons step through fixed magnifications (powers of two, i.e. 1:4, 1:2, 1:1, 2:1, ... image pixels per display pixel, plus fit-to-window); pinch zooms freely. `0` fits.
 - Touch: one finger pans, two fingers pinch-zoom, double-tap zooms in a step (the sky map: double-tap resets, `+`/`−` in its header). On a phone the viewer is at most 80 % of the screen height: it takes every swipe, so the rest of the page stays reachable above and below it.
 - Status bar: sexagesimal **and** decimal RA/Dec, pixel x,y (FITS convention), zoom factor, arcsec per display pixel, field of view. Click copies the decimal coordinates. A scale bar is drawn too.
 - Fullscreen and in-page fading navigator (lower right), as in euniverse.

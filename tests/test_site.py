@@ -160,3 +160,60 @@ def test_site_directory_argument(tmp_path):
     make_tiff(str(tmp_path / "555" / "555.tif"))
     main([str(tmp_path / "555"), "--no-probe", "--no-tiles-zip"])
     assert (tmp_path / "web" / "555.html").exists()
+
+
+def test_site_several_inputs(tmp_path, monkeypatch, capsys):
+    """euzoom-site 101793111 101793119 NGC6543/NGC6543.tif : bare numbers, directories and files mixed, one shared web/ folder."""
+    from euzoom.site import main
+    for d, f in (("101793111", "TILE101793111.tif"), ("101793119", "101793119.tif"), ("NGC6543", "NGC6543.tif")):
+        (tmp_path / d).mkdir()
+        make_tiff(str(tmp_path / d / f))
+    monkeypatch.chdir(tmp_path)
+    main(["101793111", "101793119", "NGC6543/NGC6543.tif", "--no-probe", "--no-tiles-zip"])
+    out = tmp_path / "web"
+    assert sorted(p for p in os.listdir(out) if p.endswith(".html") and "_wordpress" not in p) == ["101793119.html", "NGC6543.html", "TILE101793111.html"]
+    assert all((out / n / "info.json").exists() for n in ("TILE101793111", "101793119", "NGC6543"))
+    assert os.path.islink(tmp_path / "NGC6543" / "web") and os.path.islink(tmp_path / "101793111" / "web")
+    assert "3 of 3 built" in capsys.readouterr().out
+    # a typo anywhere stops everything before the first tile is built
+    with pytest.raises(SystemExit, match="no such file"):
+        main(["101793111", "999999999", "--no-probe", "-o", str(tmp_path / "o2")])
+    assert not (tmp_path / "o2" / "TILE101793111").exists()
+    with pytest.raises(SystemExit, match="exists"):
+        main(["101793111", "--no-probe"])
+    with pytest.raises(SystemExit, match="single input"):
+        main(["101793111", "101793119", "--name", "x", "--no-probe"])
+    with pytest.raises(SystemExit, match="would both become"):
+        main(["101793111", "101793111/TILE101793111.tif", "--no-probe", "-o", str(tmp_path / "o3")])
+
+
+def test_site_one_failure_does_not_stop_the_others(tmp_path, monkeypatch, capsys):
+    import euzoom.site as site
+    for d in ("101793111", "101793119"):
+        (tmp_path / d).mkdir()
+        make_tiff(str(tmp_path / d / f"TILE{d}.tif"))
+    real = site.write_page
+    def flaky(out, name, title):
+        if name == "TILE101793111":
+            raise RuntimeError("disk on fire")
+        return real(out, name, title)
+    monkeypatch.setattr(site, "write_page", flaky)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as e:
+        site.main(["101793111", "101793119", "--no-probe", "--no-tiles-zip", "--no-wordpress"])
+    assert e.value.code == 1
+    assert (tmp_path / "web" / "TILE101793119.html").exists()
+    io = capsys.readouterr()
+    assert "1 of 2 built; failed:" in io.out and "disk on fire" in io.err
+
+
+def test_site_plugin_zip_written_once_per_folder(tmp_path, monkeypatch):
+    import euzoom.site as site
+    for d in ("101793111", "101793119"):
+        (tmp_path / d).mkdir()
+        make_tiff(str(tmp_path / d / f"TILE{d}.tif"))
+    calls = []
+    monkeypatch.setattr(site, "build_plugin_zip", lambda p: calls.append(p) or open(p, "wb").close())
+    monkeypatch.chdir(tmp_path)
+    site.main(["101793111", "101793119", "--no-probe", "--no-tiles-zip"])
+    assert len(calls) == 1

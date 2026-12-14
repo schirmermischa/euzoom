@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- `euzoom-site` takes several inputs (tile numbers, tile directories, TIFF files), e.g. `euzoom-site 101793111 101793119 NGC6543/NGC6543.tif`; all are checked first, a failing one does not stop the rest, the plugin zip is written once per folder.
+- Image viewer: holding an arrow key glides smoothly (steady speed, eased in) instead of repeating steps; a tap still steps 80 px.
 - Sky map: a mosaic outlines each of its DR1 tiles in orange instead of one large orange footprint (hovering still names the tile); the tile numbers come from the TIFF `ImageDescription` (`MERGED_FROM` of `merge_tiles.py`, or `TILES`), copied by the tiler to `info.json` (`tiles`).
 - Overlays: Herschel maps (PACS, SPIRE, colour composite) are no longer listed.
 - Overlays: the field check counts only data inside the image itself (it used to count the larger square around it, so maps next to the field were listed and then said "no data in this field").

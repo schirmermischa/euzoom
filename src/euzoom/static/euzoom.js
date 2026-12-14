@@ -430,6 +430,29 @@
     })(t0);
   };
   P._clampScaleOnly = function () { this.view.s = Math.min(this.opts.maxZoom, Math.max(this.fitScale() * 0.9, this.view.s)); };
+  // holding an arrow key: after a short delay the image glides at a steady speed (frame-rate independent, eased in) until the key is released
+  var GLIDE_DELAY = 200, GLIDE_SPEED = 500;                                                           // ms before it starts, screen px per second
+  P._glideKey = function (key, dir) {
+    var self = this, h = this._held = this._held || {};
+    if (!dir) { delete h[key]; if (!Object.keys(h).length) this._glideStop(); return; }
+    h[key] = dir;
+    clearTimeout(this._glT); this._glT = setTimeout(function () { if (Object.keys(h).length) self._glide(); }, GLIDE_DELAY);
+  };
+  P._glideStop = function () { this._held = {}; clearTimeout(this._glT); if (this._gl) root.cancelAnimationFrame(this._gl); this._gl = 0; };
+  P._glide = function () {
+    var self = this, t0 = root.performance.now(), last = t0;
+    if (this._gl) return;
+    function step(t) {
+      var h = self._held || {}, dx = 0, dy = 0, k;
+      for (k in h) { dx += h[k][0]; dy += h[k][1]; }
+      if (!Object.keys(h).length) { self._gl = 0; return; }
+      var dt = Math.min(0.05, (t - last) / 1000), n = Math.hypot(dx, dy), v = GLIDE_SPEED * Math.min(1, 0.25 + (t - t0) / 300);
+      last = t;
+      if (n) self.panBy(dx / n * v * dt, dy / n * v * dt);
+      self._gl = root.requestAnimationFrame(step);
+    }
+    this._gl = root.requestAnimationFrame(step);
+  };
   P.panBy = function (dx, dy) { this.view.cx -= dx / this.view.s; this.view.cy -= dy / this.view.s; this._clamp(); this._draw(); this._queueCatalogs(); };
   P.centerOn = function (ra, dec, fovDeg) {
     var p = this.worldToImg(ra, dec); if (!p) return;
@@ -2639,12 +2662,18 @@
       if (e.key === 'Escape') { var dd = self._dd, td = self._td; if (dd && dd.visible()) dd.close(); else if (td && td.visible()) td.close(); else self._unpin(); return; }
       if (e.target.closest && e.target.closest('.euz-dlg')) return;            // typing/arrows inside a dialog do not move the image
       var s = 80, m = { ArrowLeft: [s, 0], ArrowRight: [-s, 0], ArrowUp: [0, s], ArrowDown: [0, -s] }[e.key];
+      if (m && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {                          // a tap steps; holding the key glides (auto-repeat events are ignored)
+        e.preventDefault(); if (e.repeat) return;
+        self.panBy(m[0], m[1]); self._glideKey(e.key, [Math.sign(m[0]), Math.sign(m[1])]); return;
+      }
       if (m && e.shiftKey) { var fx = Math.max(0, self.w - 50), fy = Math.max(0, self.h - 50); m = [m[0] && Math.sign(m[0]) * fx, m[1] && Math.sign(m[1]) * fy]; }   // Shift+arrow: one screenful minus 50 px
       if (m) { self.panBy(m[0], m[1]); e.preventDefault(); }
       else if (e.key === 'PageUp' || e.key === 'PageDown') { self.panBy(0, (e.key === 'PageUp' ? 1 : -1) * Math.max(0, self.h - 50)); e.preventDefault(); }   // one screenful minus 50 px
       else if (e.key === '+' || e.key === '=') self.zoomStep(1); else if (e.key === '-') self.zoomStep(-1);
       else if (e.key === '0' || e.key === 'Home') self.fit();
     });
+    box.addEventListener('keyup', function (e) { self._glideKey(e.key, null); });
+    box.addEventListener('focusout', function () { self._glideStop(); });
     document.addEventListener('fullscreenchange', function () { box.classList.toggle('euz-fs', document.fullscreenElement === box); setTimeout(function () { self._resize(); self._navUpdate(); if (document.fullscreenElement === box) self._navPoke(); }, 50); });
     
   };

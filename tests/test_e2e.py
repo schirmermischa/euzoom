@@ -104,6 +104,32 @@ def test_readout_has_both_formats(page):
     assert "RA:" in t and "x,y:" in t and ":" not in t.split("Dec:")[0].replace("RA:", "") and "Move the cursor" not in t
 
 
+def test_held_arrow_key_glides(page):
+    """A tap on an arrow key steps 80 px; holding it glides smoothly (many small moves, no auto-repeat steps) and stops on release."""
+    pg, _, _ = page
+    pg.evaluate(f"{V}.fit()")
+    pg.evaluate(f"{V}.view.s *= 8; {V}._clamp(); {V}._draw(); {V}.box.focus()")
+    pos = lambda: pg.evaluate(f"{V}.view.cx * {V}.view.s")
+    x0 = pos()
+    pg.keyboard.press("ArrowRight")                                                    # a tap: one step of 80 px
+    assert pos() - x0 == pytest.approx(80, abs=1)
+    pg.wait_for_timeout(300)
+    x1 = pos()
+    pg.evaluate(f"(() => {{ window.__moves = 0; const v = {V}, p = v.panBy; v.panBy = function () {{ window.__moves++; return p.apply(this, arguments); }}; }})()")
+    pg.keyboard.down("ArrowRight")
+    for _ in range(4):
+        pg.keyboard.down("ArrowRight")                                                 # what the OS auto-repeat sends: ignored
+    pg.wait_for_timeout(1000)
+    pg.keyboard.up("ArrowRight")
+    x2 = pos()
+    moves = pg.evaluate("window.__moves")
+    assert x2 - x1 > 80 + 400, x2 - x1                                                   # a held key travels much further than a step, at a steady speed
+    assert moves > 20, moves                                                             # in many frame-sized moves: a glide
+    pg.wait_for_timeout(300)
+    assert pos() == pytest.approx(x2, abs=0.5)                                           # stops when the key is released
+    pg.evaluate(f"delete {V}.panBy")                                                       # drop the counter (the prototype's panBy is back)
+
+
 def test_page_keys_pan_one_screen_minus_50px(page):
     pg, _, _ = page
     pg.evaluate(f"{V}.fit()")

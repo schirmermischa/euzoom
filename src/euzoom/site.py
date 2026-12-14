@@ -4,6 +4,8 @@
                                                              plus a link /data/102140334/web -> ../web
     euzoom-site /data/102140334                           -> the same (directory holding 102140334.tif or TILE102140334.tif)
     euzoom-site TILE102140334.tif -o /var/www/x --serve   -> everything in /var/www/x
+    euzoom-site 101793111 101793119 NGC6543/NGC6543.tif   -> one page per input, all in the shared web/ folder
+                                                             (a bare number N is the directory ./N/ holding N.tif or TILEN.tif)
 
 Output (default folder: web/ beside the TIFF's directory, shared by all tiles; -o changes it):
 
@@ -144,8 +146,9 @@ def zip_tiles(tiles, path):
     return n
 
 
-def write_wordpress(out, name, title, height="700px", tables=None, tiles_zip=True):
-    build_plugin_zip(os.path.join(out, "euzoom-wp.zip"))
+def write_wordpress(out, name, title, height="700px", tables=None, tiles_zip=True, plugin=True):
+    if plugin:
+        build_plugin_zip(os.path.join(out, "euzoom-wp.zip"))
     if tiles_zip:
         zip_tiles(os.path.join(out, name), os.path.join(out, name + ".zip"))
     code = f'[euzoom name="{name}" height="{height}" catalogs="simbad,ned,euclid" title="{html.escape(title, quote=True)}"{' euclid_table="' + ",".join(tables) + '"' if tables else ""}]'
@@ -205,12 +208,14 @@ def resolve_input(path):
     sys.exit(f"euzoom-site: {path} is a directory with " + (f"{len(tifs)} TIFFs ({', '.join(tifs)}); give the file" if tifs else f"no {base}.tif") )
 
 
-def main(argv=None):
+def make_parser():
     p = argparse.ArgumentParser(prog="euzoom-site", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("tiff", help="input TIFF (eummy output, WCS in ImageDescription), or a tile directory <id>/ holding <id>.tif")
+    p.add_argument("tiff", nargs="+", metavar="TIFF|DIR|TILE",
+                   help="input TIFF (eummy output, WCS in ImageDescription), a tile directory <id>/ holding <id>.tif, or a bare tile number "
+                        "(= that directory in the present working directory); several may be given and are built one after the other")
     p.add_argument("-o", "--output", help="output folder (default: web/ next to the TIFF's directory, e.g. /data/web for /data/<id>/x.tif; a soft link web -> ../web is made in the TIFF's directory)")
-    p.add_argument("--name", help="dataset name = tile folder name (default: TIFF file name without extension)")
-    p.add_argument("--title", help="title shown in the viewer (default: 'Euclid TILE <id>' or the file name)")
+    p.add_argument("--name", help="dataset name = tile folder name (default: TIFF file name without extension; one input only)")
+    p.add_argument("--title", help="title shown in the viewer (default: 'Euclid TILE <id>' or the file name; one input only)")
     p.add_argument("--height", default="700px", help="viewer height in the WordPress page (default 700px)")
     p.add_argument("--tile-size", type=int, default=512)
     p.add_argument("--format", choices=["jpg", "webp", "png"], default="jpg")
@@ -222,28 +227,43 @@ def main(argv=None):
     p.add_argument("--force", action="store_true", help="overwrite an existing output folder")
     p.add_argument("--no-wordpress", action="store_true", help="only build the stand-alone page")
     p.add_argument("--no-tiles-zip", action="store_true", help="do not write <name>.zip (the tile folder for WordPress, 10^4 to 10^5 files in one archive)")
-    p.add_argument("--serve", action="store_true", help="afterwards serve the page locally (with the catalogue proxy)")
+    p.add_argument("--serve", action="store_true", help="afterwards serve the page locally (with the catalogue proxy; the last input's output folder)")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--version", action="version", version=f"euzoom {__version__}")
-    a = p.parse_args(argv)
+    return p
 
-    a.tiff = resolve_input(a.tiff)
-    if not os.path.isfile(a.tiff):
-        sys.exit(f"euzoom-site: no such file: {a.tiff}")
-    stem = os.path.splitext(os.path.basename(a.tiff))[0]
-    name = re.sub(r"[^A-Za-z0-9._-]", "_", a.name or stem)
-    title = a.title or default_title(stem)
-    tifdir = os.path.dirname(os.path.abspath(a.tiff))
-    out = os.path.abspath(a.output or os.path.join(os.path.dirname(tifdir), "web"))
-    tiles = os.path.join(out, name)
-    if os.path.exists(tiles) and not a.force:
-        sys.exit(f"euzoom-site: {tiles} exists (use --force to rebuild)")
-    os.makedirs(out, exist_ok=True)
-    if not os.access(out, os.W_OK):
-        sys.exit(f"euzoom-site: cannot write to {out}; choose another folder with -o")
 
+def plan_inputs(a):
+    """One job per input, all checked before anything is built (a typo in the last input must not cost an hour of tiling)."""
+    if len(a.tiff) > 1 and (a.name or a.title):
+        sys.exit("euzoom-site: --name and --title need a single input")
+    jobs, names = [], {}
+    for item in a.tiff:
+        tiff = resolve_input(item)
+        if not os.path.isfile(tiff):
+            sys.exit(f"euzoom-site: no such file: {tiff}" + (f" (from {item})" if tiff != os.path.normpath(item) else ""))
+        stem = os.path.splitext(os.path.basename(tiff))[0]
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", a.name or stem)
+        tifdir = os.path.dirname(os.path.abspath(tiff))
+        out = os.path.abspath(a.output or os.path.join(os.path.dirname(tifdir), "web"))
+        if (out, name) in names:
+            sys.exit(f"euzoom-site: {tiff} and {names[(out, name)]} would both become {os.path.join(out, name)}")
+        names[(out, name)] = tiff
+        if os.path.exists(os.path.join(out, name)) and not a.force:
+            sys.exit(f"euzoom-site: {os.path.join(out, name)} exists (use --force to rebuild)")
+        jobs.append(dict(tiff=tiff, stem=stem, name=name, title=a.title or default_title(stem), tifdir=tifdir, out=out, tiles=os.path.join(out, name)))
+    for out in {j["out"] for j in jobs}:
+        os.makedirs(out, exist_ok=True)
+        if not os.access(out, os.W_OK):
+            sys.exit(f"euzoom-site: cannot write to {out}; choose another folder with -o")
+    return jobs
+
+
+def build_site(a, j, plugin=True):
+    """Tiles, stand-alone page and WordPress files for one input (plugin=False: euzoom-wp.zip was already written to this folder)."""
+    tiff, stem, name, title, out, tiles = j["tiff"], j["stem"], j["name"], j["title"], j["out"], j["tiles"]
     from .tiler import tile
-    tile(a.tiff, tiles, tile_size=a.tile_size, fmt=a.format, quality=a.quality, title=title, jobs=a.jobs,
+    tile(tiff, tiles, tile_size=a.tile_size, fmt=a.format, quality=a.quality, title=title, jobs=a.jobs,
          tmpdir=a.tmpdir, force=a.force, viewer=True)
     tabs = [t.strip() for t in a.euclid_table.split(",") if t.strip()] if a.euclid_table else None
     mid = re.search(r"\d{9}", stem)
@@ -277,14 +297,36 @@ def main(argv=None):
         set_euclid_table(os.path.join(tiles, "index.html"), tabs)
     print(f"stand-alone page : {page}")
     if not a.no_wordpress:
-        write_wordpress(out, name, title, a.height, tabs, tiles_zip=not a.no_tiles_zip)
+        write_wordpress(out, name, title, a.height, tabs, tiles_zip=not a.no_tiles_zip, plugin=plugin)
         print(f"WordPress        : {out}/euzoom-wp.zip (plugin, once), {name}.zip (unpack into wp-content/uploads/euzoom/), {name}_wordpress.html (page), {name}_INSTALL.txt")
     if not a.output:
-        link_web(tifdir, out)
-    if a.serve:
+        link_web(j["tifdir"], out)
+
+
+def main(argv=None):
+    a = make_parser().parse_args(argv)
+    jobs = plan_inputs(a)
+    failed, plugin_done = [], set()
+    for n, j in enumerate(jobs, 1):
+        if len(jobs) > 1:
+            print(f"\n=== {n}/{len(jobs)}: {j['tiff']} -> {j['tiles']}")
+        try:
+            build_site(a, j, plugin=j["out"] not in plugin_done)
+            plugin_done.add(j["out"])
+        except (Exception, SystemExit) as e:                           # one bad input must not stop the others
+            if len(jobs) == 1:
+                raise
+            failed.append(j["tiff"])
+            print(f"euzoom-site: {j['tiff']} failed: {e}", file=sys.stderr)
+    if len(jobs) > 1:
+        print(f"\n{len(jobs) - len(failed)} of {len(jobs)} built" + (f"; failed: {', '.join(failed)}" if failed else ""))
+    if a.serve and len(failed) < len(jobs):
         from .cli import main as cli_main
-        print(f"serving http://127.0.0.1:{a.port}/{name}.html  (Ctrl-C to stop)")
-        cli_main(["serve", out, "--port", str(a.port)])
+        last = [j for j in jobs if j["tiff"] not in failed][-1]
+        print(f"serving http://127.0.0.1:{a.port}/{last['name']}.html  (Ctrl-C to stop)")
+        cli_main(["serve", last["out"], "--port", str(a.port)])
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
